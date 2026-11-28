@@ -14,8 +14,10 @@ on:
   pull_request:
     branches: [main]
 
+# Only pull requests share a group: any other run keeps its own, so a newer push to main cannot
+# cancel the range scan of an earlier one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -51,6 +53,8 @@ jobs:
           # The length check compares a pull request's baseline with its base branch's.
           fetch-depth: 0
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+      - name: TruffleHog runs the release its pin names
+        run: pnpm check:trufflehog-version
       - name: Mutation directives parse and carry their reason
         run: pnpm check:mutants
       - name: Source files stay within the length limit
@@ -157,6 +161,24 @@ jobs:
       - name: End-to-end tests against the built package
         run: pnpm test:e2e
 
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request or a push scans its commit range, which needs the history. A manual or
+          # scheduled run has no range and scans the checked-out tree.
+          fetch-depth: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 1 || 0 }}
+          persist-credentials: false
+      - name: Scan for secrets
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        with:
+          # The action runs the scanner image tagged by this input, which defaults to `latest`.
+          version: 3.100.1
+
   security:
     # Dependency review needs the dependency graph: a public repository, or a private one with a
     # paid licence, which is not purchased.
@@ -184,7 +206,7 @@ jobs:
   ci-pass:
     name: CI passed
     if: always()
-    needs: [ci, verify, e2e, security]
+    needs: [ci, verify, e2e, secret-scan, security]
     runs-on: ubuntu-latest
     # Once this is the required check, a hung runner holds every merge behind it
     # for GitHub's default of six hours. The job is one comparison, so a short
@@ -208,5 +230,6 @@ jobs:
           needs.ci.result != 'success' ||
           needs.verify.result != 'success' ||
           needs.e2e.result != 'success' ||
+          needs['secret-scan'].result != 'success' ||
           (needs.security.result != 'success' && needs.security.result != 'skipped')
         run: exit 1

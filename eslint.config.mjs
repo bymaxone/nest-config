@@ -123,8 +123,8 @@ export default [
       // Security plugin rules
       // Off: the rule has no option and reports every `object[expression]`, so it cannot tell the
       // index of a counted loop or a key from the library's own list from a name a caller chose.
-      // What holds instead: a record that takes a caller's names has no prototype, and the review
-      // reads every new computed access.
+      // What holds instead: review of every new computed access, and the cases in the specs that
+      // plant a name on `Object.prototype`.
       'security/detect-object-injection': 'off',
       'security/detect-non-literal-regexp': 'error',
       'security/detect-possible-timing-attacks': 'error',

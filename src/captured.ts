@@ -21,7 +21,9 @@ const ObjectPrototype = Object.prototype
  * intrinsic. It is read through `Reflect` because `Object.getPrototypeOf` is one of the built-ins a host may
  * have replaced and the import has to survive.
  */
-const engineAsyncResult = (async (): Promise<void> => {})()
+const engineAsyncResult = (async (): Promise<void> => {
+  // Empty on purpose: the promise itself is what is read, for the engine's own prototype.
+})()
 const enginePromisePrototype = Reflect.getPrototypeOf(engineAsyncResult) as {
   constructor: unknown
   then: Promise<unknown>['then']

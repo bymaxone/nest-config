@@ -16,6 +16,8 @@
  * @layer Utility
  */
 
+import type { $ZodCheck, $ZodCheckDef, $ZodTypeDef } from 'zod/v4/core'
+
 import { assertNamespaces, resolveSourceNames } from '@bymax-one/nest-config/internal'
 import type { EnvLeaf, EnvSchema, EnvShape } from '@bymax-one/nest-config/internal'
 
@@ -53,19 +55,13 @@ const PLACEHOLDER_TIME = '00:00:00'
  * `value` and `inclusive`). This view types them all as present; each is read
  * only under the matching `check` branch, so the assertion is sound.
  */
-interface CheckDefinition {
-  readonly check: string
+interface CheckDefinition extends $ZodCheckDef {
   readonly format: string
   readonly minimum: number
   readonly maximum: number
   readonly length: number
   readonly value: number
   readonly inclusive: boolean
-}
-
-/** One check attached to a leaf, exposing its definition under `_zod.def`. */
-interface CheckWrapper {
-  readonly _zod: { readonly def: CheckDefinition }
 }
 
 /**
@@ -75,20 +71,13 @@ interface CheckWrapper {
  * literal and enum leaves respectively and are read only under those branches;
  * `format` and `checks` are genuinely optional (a plain string declares neither).
  */
-interface LeafDefinition {
-  readonly type: string
+interface LeafDefinition extends $ZodTypeDef {
   readonly format?: string
-  readonly checks?: readonly CheckWrapper[]
   readonly innerType: EnvLeaf
   readonly in: EnvLeaf
   readonly out: EnvLeaf
   readonly values: readonly unknown[]
   readonly entries: Readonly<Record<string, string | number>>
-}
-
-/** A leaf schema surfaced through its Zod v4 internals. */
-interface LeafInternals {
-  readonly _zod: { readonly def: LeafDefinition }
 }
 
 /**
@@ -105,26 +94,26 @@ function ownCopy<TDefinition extends object>(definition: TDefinition): TDefiniti
 /**
  * Read a leaf's Zod v4 definition object.
  *
- * Zod stores a schema's definition under the `_zod.def` internal, which is not
- * part of the public TypeScript surface; this is the single, documented boundary
- * where that runtime shape is asserted so the rest of the module stays typed.
+ * `zod/v4/core` types `_zod.def` as the fields every definition has. The fields a
+ * particular kind of leaf adds are asserted here.
  *
  * @param leaf - Any leaf schema produced within a `defineEnv` namespace.
  * @returns The internal definition describing the leaf's type and constraints.
  */
 function readDef(leaf: EnvLeaf): LeafDefinition {
-  return ownCopy((leaf as unknown as LeafInternals)._zod.def)
+  return ownCopy(leaf._zod.def as LeafDefinition)
 }
 
 /**
  * Read the definition of one check of a leaf, as a copy that holds only what zod put in it, so a name
- * planted on the root prototype is not taken for a bound or a kind.
+ * planted on the root prototype is not taken for a bound or a kind. The fields a particular kind of
+ * check adds are asserted here.
  *
  * @param wrapper - One check attached to a leaf.
  * @returns The definition of the check.
  */
-function readCheck(wrapper: CheckWrapper): CheckDefinition {
-  return ownCopy(wrapper._zod.def)
+function readCheck(wrapper: $ZodCheck<never>): CheckDefinition {
+  return ownCopy(wrapper._zod.def as CheckDefinition)
 }
 
 /**
@@ -137,7 +126,7 @@ function readCheck(wrapper: CheckWrapper): CheckDefinition {
  * @param def - The leaf definition to read.
  * @returns The declared checks, or an empty list when none are present.
  */
-function checksOf(def: LeafDefinition): readonly CheckWrapper[] {
+function checksOf(def: LeafDefinition): readonly $ZodCheck<never>[] {
   return def.checks ?? []
 }
 

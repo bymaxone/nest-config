@@ -12,17 +12,10 @@
 import { inspect } from 'node:util'
 import { z } from 'zod'
 
-import { BymaxConfigModule } from './config.module'
 import { bymaxConfigProvider, createValidatedConfig } from './config.providers'
 import { ConfigService } from './config.service'
 import { defineEnv } from './define-env'
-import {
-  BymaxConfigValidationError,
-  ConfigErrorCode,
-  isLibraryError,
-  libraryError,
-  runtimeRefusal
-} from './errors'
+import { BymaxConfigValidationError, ConfigErrorCode, isLibraryError } from './errors'
 
 const getDescriptor = Object.getOwnPropertyDescriptor
 const defineProp = Reflect.defineProperty

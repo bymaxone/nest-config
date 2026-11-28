@@ -95,7 +95,7 @@ function ownCopy<TDefinition extends object>(definition: TDefinition): TDefiniti
  * Read a leaf's Zod v4 definition object.
  *
  * `zod/v4/core` types `_zod.def` as the fields every definition has. The fields a
- * particular kind of leaf adds are asserted here, and read only under that kind.
+ * particular kind of leaf adds are asserted here.
  *
  * @param leaf - Any leaf schema produced within a `defineEnv` namespace.
  * @returns The internal definition describing the leaf's type and constraints.
@@ -107,7 +107,7 @@ function readDef(leaf: EnvLeaf): LeafDefinition {
 /**
  * Read the definition of one check of a leaf, as a copy that holds only what zod put in it, so a name
  * planted on the root prototype is not taken for a bound or a kind. The fields a particular kind of
- * check adds are asserted here, and read only under that kind.
+ * check adds are asserted here.
  *
  * @param wrapper - One check attached to a leaf.
  * @returns The definition of the check.

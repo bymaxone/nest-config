@@ -20,7 +20,7 @@
     "resolveJsonModule": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "paths": {
       "@bymax-one/nest-config": ["./src/index.ts"],
       "@bymax-one/nest-config/internal": ["./src/internal/index.ts"],

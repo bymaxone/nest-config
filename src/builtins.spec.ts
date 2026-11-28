@@ -10,7 +10,6 @@
  * put back afterwards.
  */
 
-import { inspect } from 'node:util'
 import { z } from 'zod'
 
 import {

@@ -26,6 +26,13 @@ const deniedImports = [
   { name: 'lodash', message: 'Use native Array/Object methods instead.' }
 ]
 
+// A binding whose name starts with an underscore is unused on purpose.
+const unusedVarsOptions = {
+  argsIgnorePattern: '^_',
+  varsIgnorePattern: '^_',
+  caughtErrorsIgnorePattern: '^_'
+}
+
 export default [
   // Global ignores: only build artifacts and coverage, NOT config files.
   {
@@ -85,14 +92,7 @@ export default [
       // TypeScript, strict: zero `any`, explicit return types on exports.
       'no-undef': 'off',
       'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': [
-        'warn',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          caughtErrorsIgnorePattern: '^_'
-        }
-      ],
+      '@typescript-eslint/no-unused-vars': ['error', unusedVarsOptions],
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/explicit-function-return-type': 'error',
       '@typescript-eslint/explicit-module-boundary-types': 'error',
@@ -104,13 +104,13 @@ export default [
           fixStyle: 'separate-type-imports'
         }
       ],
-      '@typescript-eslint/no-empty-function': 'warn',
+      '@typescript-eslint/no-empty-function': 'error',
 
       // Code quality
       'prefer-const': 'error',
       'no-var': 'error',
       'no-empty': 'error',
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'no-console': ['error', { allow: ['warn', 'error'] }],
 
       // Security: block dynamic code evaluation.
       'no-eval': 'error',
@@ -121,8 +121,12 @@ export default [
       'no-restricted-imports': ['error', { paths: deniedImports }],
 
       // Security plugin rules
-      'security/detect-object-injection': 'warn',
-      'security/detect-non-literal-regexp': 'warn',
+      // Off: the rule has no option and reports every `object[expression]`, so it cannot tell the
+      // index of a counted loop or a key from the library's own list from a name a caller chose.
+      // What holds instead: a record that takes a caller's names has no prototype, and the review
+      // reads every new computed access.
+      'security/detect-object-injection': 'off',
+      'security/detect-non-literal-regexp': 'error',
       'security/detect-possible-timing-attacks': 'error',
 
       // Import ordering: node: -> external -> internal -> parent/sibling
@@ -149,7 +153,7 @@ export default [
       'import-x/no-self-import': 'error',
 
       // Prettier reads from .prettierrc; no inline options to avoid conflicts.
-      'prettier/prettier': 'warn'
+      'prettier/prettier': 'error'
     }
   },
 
@@ -169,8 +173,7 @@ export default [
     rules: {
       'no-eval': 'error',
       'no-new-func': 'error',
-      'no-restricted-imports': ['error', { paths: deniedImports }],
-      'security/detect-object-injection': 'warn'
+      'no-restricted-imports': ['error', { paths: deniedImports }]
     }
   },
 
@@ -193,14 +196,13 @@ export default [
     rules: {
       'no-eval': 'error',
       'no-new-func': 'error',
-      'no-restricted-imports': ['error', { paths: deniedImports }],
-      'security/detect-object-injection': 'warn'
+      'no-restricted-imports': ['error', { paths: deniedImports }]
     }
   },
 
   // Test files: Jest + Node globals.
   {
-    files: ['**/*.spec.ts', '**/*.test.ts'],
+    files: ['**/*.spec.ts', '**/*.test.ts', 'test/**/*.ts'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -219,7 +221,7 @@ export default [
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'error',
-      '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', unusedVarsOptions],
       'no-unused-vars': 'off',
       'no-undef': 'off',
       'no-console': 'error'

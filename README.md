@@ -352,11 +352,7 @@ schema that throws is reported as one issue for the whole schema (`a rule threw 
 `cause`, on purpose: what a rule throws can quote the value it received, and the cause is printed with
 the error.
 
-The library captures some of the built-ins it calls when it is imported: `String.prototype.codePointAt`,
-`String.fromCodePoint`, `Number.prototype.toString`, `RegExp.prototype.exec` and `Reflect.get`, which copy and
-escape the issues of an error; `Object.defineProperty`, `Object.freeze` and `Object.setPrototypeOf`, which
-define the error's fields; `Object.assign` and `Object.create`, which build its descriptors with no prototype;
-and `Object.hasOwn` and `Object.getPrototypeOf`, which the option reader walks with. It does not defend its dependencies, or the built-ins it reads live, against a
+The library captures some of the built-ins it calls when it is imported. It does not defend its dependencies, or the built-ins it reads live, against a
 replacement made after the import: code that does that is already running with the process's authority.
 A name planted on `Object.prototype` is a different case and is handled: it is never taken for an option,
 nor for a `meta({ open })` or `meta({ env })` of a schema. The rule is: an option is read unless the first
@@ -667,9 +663,8 @@ elements, so a base64-decoded key stays writable. The object that holds it is fr
 ### What a planted property can still reach
 
 Some built-ins are taken when the module loads, so host code that replaces one while a validation runs, from
-a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object
-(`Object.freeze`, `Object.isFrozen`, `Object.values`, `ArrayBuffer.isView`, walked by index), the redaction
-of its root, the fields, freeze and escaping of the error, and the option reader, all listed above. The rest
+a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object, the redaction
+of its root, the fields, freeze and escaping of the error, and the option reader. The rest
 of what a validation calls is read live: the check at the entry point compares the built-ins before the
 validation starts, not after host code inside it has run. A replacement made from inside the validation can
 therefore change how the schema is mapped, the source read and which issues are reported, or turn the

@@ -10,8 +10,8 @@ takes, and where the measurement is.
 ## Built-ins read live while a validation runs
 
 The freeze of the validated object (`src/deep-freeze.ts`), the redaction of its root, the fields,
-freeze and escaping of the error, and the option reader take what they call at load, and
-`src/builtins.after-boot.spec.ts` replaces each from inside a rule. What follows does not.
+freeze and escaping of the error, and the option reader take what they call at load
+(cases in `src/builtins.after-boot.spec.ts`). What follows does not.
 
 Reads of a global by name, inside a function that runs after host code may have run. Found with a
 TypeScript AST scan of `src/*.ts` (specs excluded), value positions only:

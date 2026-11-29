@@ -1307,6 +1307,7 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.18]: https://github.com/bymaxone/nest-config/compare/v1.2.17...v1.2.18
 [1.2.28]: https://github.com/bymaxone/nest-config/compare/v1.2.27...v1.2.28
 [1.2.29]: https://github.com/bymaxone/nest-config/compare/v1.2.28...v1.2.29
+[1.3.0]: https://github.com/bymaxone/nest-config/compare/v1.2.29...v1.3.0
 [1.2.27]: https://github.com/bymaxone/nest-config/compare/v1.2.26...v1.2.27
 [1.2.26]: https://github.com/bymaxone/nest-config/compare/v1.2.25...v1.2.26
 [1.2.25]: https://github.com/bymaxone/nest-config/compare/v1.2.24...v1.2.25
@@ -1316,4 +1317,4 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.2.29...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.0...HEAD

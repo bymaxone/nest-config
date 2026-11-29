@@ -91,6 +91,18 @@ jobs:
           else
             pnpm check:double-assertions
           fi
+      - name: Property descriptors have no prototype
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # Compared with the base branch's baseline so the one it carries cannot admit a new site.
+          if [ -n "$BASE_REF" ]; then
+            pnpm check:descriptor-literals --base "origin/$BASE_REF"
+          else
+            pnpm check:descriptor-literals
+          fi
+      - name: Specs that boot Nest let a startup error fail the test
+        run: pnpm check:abort-on-error
       - name: Spec files open with a purpose and layer header
         env:
           BASE_REF: ${{ github.base_ref }}

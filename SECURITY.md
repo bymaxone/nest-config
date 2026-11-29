@@ -89,7 +89,10 @@ never settles (a native `await` behaves the same way), and a throwing
 `Promise[Symbol.species]` planted during a call refuses the result of a frozen promise. Under a hijack of
 `Promise.prototype` in the same turn, Nest's own awaits are hijacked as well, and a promise of Nest's own that
 the hijack answers for can swallow the rejection of the factory promise, so a compile can succeed without the configuration. A setter on
-`Object.prototype` can still replace a validated value in the root that zod builds.
+`Object.prototype` can still replace a validated value in the root that zod builds. A built-in that a rule
+or a getter of the source replaces while a validation runs can change which issues are reported, or turn
+the refusal into a `TypeError`; the freeze, the redaction and the error's fields and escaping use what was
+taken at load.
 
 ## In-scope vulnerabilities
 

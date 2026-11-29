@@ -204,6 +204,9 @@ export function createValidatedConfig<TShape extends EnvShape>(
   const validated = validateEnv(read.schema, read.source ?? process.env, {
     strict: read.strict === true
   })
+  // Rules and getters of the source run inside the validation, and Zod collects its issues with built-ins:
+  // one replaced there and still replaced now may have dropped an issue, so the result is not trusted.
+  assertBuiltinsIntact(true)
   try {
     return deepFreeze(redactRoot(validated))
   } catch (thrown) {

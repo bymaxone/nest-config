@@ -92,7 +92,9 @@ the hijack answers for can swallow the rejection of the factory promise, so a co
 `Object.prototype` can still replace a validated value in the root that zod builds. A built-in that a rule
 or a getter of the source replaces while a validation runs can change which issues are reported, or turn
 the refusal into a `TypeError`; the freeze, the redaction and the error's fields and escaping use what was
-taken at load.
+taken at load. One still replaced when the validation returns refuses the boot, but a rule is host code
+and can undo its own change: replacing `Array.prototype.push`, which Zod collects its issues with, and
+putting it back before the validation returns can make an invalid source pass.
 
 ## In-scope vulnerabilities
 

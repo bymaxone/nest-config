@@ -391,10 +391,14 @@ function fixed(value: unknown, enumerable: boolean): PropertyDescriptor {
  * that it is a structured `BymaxConfigValidationError` whichever built-in was replaced.
  *
  * @param count - How many built-ins were replaced.
+ * @param afterValidation - Whether the check that found them ran after a validation, which means host code
+ * that ran inside it replaced them.
  * @returns The error, marked as the library's own.
  */
-export function runtimeRefusal(count: number): BymaxConfigValidationError {
-  const text = `${count} of the built-ins the library calls were replaced after it loaded`
+export function runtimeRefusal(count: number, afterValidation = false): BymaxConfigValidationError {
+  const text = afterValidation
+    ? `${count} of the built-ins the library calls were found replaced after the validation ran`
+    : `${count} of the built-ins the library calls were replaced after it loaded`
   const message = REFUSAL_BEFORE + text + REFUSAL_AFTER
   const constructed = nativeConstruct(nativeError, [message], BymaxConfigValidationError)
   const error = constructed as BymaxConfigValidationError

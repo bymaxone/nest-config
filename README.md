@@ -665,10 +665,12 @@ elements, so a base64-decoded key stays writable. The object that holds it is fr
 Some built-ins are taken when the module loads, so host code that replaces one while a validation runs, from
 a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object, the redaction
 of its root, the fields, freeze and escaping of the error, and the option reader. The rest
-of what a validation calls is read live: the check at the entry point compares the built-ins before the
-validation starts, not after host code inside it has run. A replacement made from inside the validation can
-therefore change how the schema is mapped, the source read and which issues are reported, or turn the
-refusal into a `TypeError` of the library's; the sites are listed in
+of what a validation calls is read live. The built-ins are compared with their load-time values before
+the validation starts and again when it returns, and one still replaced then refuses the boot; but a rule
+is host code and can undo its own change, and a replacement made and undone inside the validation can
+change how the schema is mapped, the source read and which issues are reported, or turn the refusal into a
+`TypeError` of the library's. Zod collects its issues with `Array.prototype.push`, so a rule that replaces
+it and puts it back before the validation returns can make an invalid source pass. The sites are listed in
 [docs/v2_candidates.md](docs/v2_candidates.md). What the library
 reads through Zod is Zod's: a read-only property defined on the root prototype under the name of a declared
 leaf, with no variable set for it, can end up as that leaf's value, because the parsed object is assembled

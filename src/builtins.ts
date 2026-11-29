@@ -399,10 +399,11 @@ export function replacedBuiltins(): number {
 /**
  * Refuse to start when a built-in the library calls has been replaced since the module loaded.
  *
+ * @param afterValidation - Whether this check runs after a validation, so the refusal says so.
  * @throws {BymaxConfigValidationError} With one issue that carries the count and no name or value.
  */
-export function assertBuiltinsIntact(): void {
+export function assertBuiltinsIntact(afterValidation = false): void {
   const replaced = replacedBuiltins()
   if (replaced === 0) return
-  throw runtimeRefusal(replaced)
+  throw runtimeRefusal(replaced, afterValidation)
 }

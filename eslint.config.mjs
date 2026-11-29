@@ -90,7 +90,7 @@ export default [
     },
     rules: {
       // TypeScript, strict: zero `any`, explicit return types on exports.
-      // The two base rules are off for TypeScript files: the compiler reports an undefined
+      // The two base rules are off in this block: the compiler reports an undefined
       // name itself, and `@typescript-eslint/no-unused-vars` replaces the base rule.
       'no-undef': 'off',
       'no-unused-vars': 'off',

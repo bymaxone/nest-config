@@ -6,7 +6,7 @@
  * The spec is the family template and is copied byte for byte; everything that differs between libraries
  * lives here. This file is data for that spec, so `stryker.config.json` does not mutate it.
  */
-import type { Exclusion } from './stryker-scope.spec'
+import type { Exclusion } from './stryker-scope.types'
 
 /** The shipped files `mutate` does not select, each with the property that justifies leaving it out. */
 export const EXCLUSIONS: readonly Exclusion[] = [

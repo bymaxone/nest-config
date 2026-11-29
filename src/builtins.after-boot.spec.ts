@@ -132,6 +132,52 @@ describe('the redaction of the configuration', () => {
   })
 })
 
+describe('the freezing of the configuration', () => {
+  const arrayIteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]()) as object
+
+  /**
+   * Builds the configuration with a rule that replaces `key` of `owner` with `value` while the
+   * validation runs, and puts the original descriptor back once it is built.
+   */
+  function builtWithReplaced(owner: object, key: PropertyKey, value: unknown): { app: object } {
+    const original = getDescriptor(owner, key) as PropertyDescriptor
+    const hostile = defineEnv({
+      app: z.object({
+        name: z.string().refine(() => {
+          defineProp(owner, key, { ...original, value })
+          return true
+        })
+      })
+    })
+    try {
+      return createValidatedConfig({ schema: hostile, source: { APP_NAME: 'n' } }) as never
+    } finally {
+      defineProp(owner, key, original)
+    }
+  }
+
+  it.each([
+    ['Object.isFrozen answering true', Object, 'isFrozen', () => true],
+    ['Object.freeze doing nothing', Object, 'freeze', (value: unknown) => value],
+    ['Object.values answering nothing', Object, 'values', () => []],
+    ['ArrayBuffer.isView answering true', ArrayBuffer, 'isView', () => true],
+    [
+      'the array iterator ending at once',
+      arrayIteratorPrototype,
+      'next',
+      () => ({ done: true, value: undefined })
+    ]
+  ])('survives %s while the validation runs', (_label, owner, key, value) => {
+    const config = builtWithReplaced(owner, key, value)
+
+    expect(Object.isFrozen(config)).toBe(true)
+    expect(Object.isFrozen(config.app)).toBe(true)
+    expect(() => {
+      ;(config.app as { name: string }).name = 'changed'
+    }).toThrow(TypeError)
+  })
+})
+
 describe('the own-property read of a variable named __proto__', () => {
   it('survives Object.hasOwn being replaced while the source is read', () => {
     const named = defineEnv({

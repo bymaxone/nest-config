@@ -19,7 +19,7 @@ as the GitHub Release body, so each released version needs a matching
 
 ### Fixed
 
-- **The validated object is frozen even when host code replaces a built-in while the validation runs.** A rule that replaced `Object.isFrozen`, `Object.freeze`, `Object.values`, `ArrayBuffer.isView` or the array iterator could leave the root or a namespace writable. The freeze now uses the values those had when the module loaded and walks by index. Other built-ins a validation reads are still read live; the README's security model says which are not.
+- **The validated object is frozen and redacted, and the error keeps its fields, freeze and escaping, even when host code replaces a built-in while the validation runs.** A rule that replaced `Object.isFrozen`, `Object.freeze`, `Object.values`, `ArrayBuffer.isView` or the array iterator could leave the root or a namespace writable; one that replaced `Object.assign` or `Object.create` could leave the root printing its values; one that replaced `Object.defineProperty` or `Object.freeze` could leave the error without its `code` and `issues` or with a writable list; and one that replaced `Number.prototype.toString` could put a raw control character into an issue's message. Each of these now uses the value the built-in had when the module loaded, and the freeze walks by index. Other built-ins a validation reads are still read live: the README's security model says which are not, and a replacement of one can change which issues are reported.
 
 ### Changed
 

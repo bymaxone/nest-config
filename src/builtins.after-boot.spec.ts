@@ -48,6 +48,30 @@ function sameBehaviour(owner: object, key: PropertyKey): unknown {
     : held
 }
 
+/**
+ * Builds the configuration with a rule on `app.name` that replaces `key` of `owner` with `value` while
+ * the validation runs, and puts the original descriptor back once it is built.
+ */
+function builtWithReplaced(owner: object, key: PropertyKey, value: unknown): { app: object } {
+  const original = getDescriptor(owner, key) as PropertyDescriptor
+  const hostile = defineEnv({
+    app: z.object({
+      name: z.string().refine(() => {
+        defineProp(owner, key, { ...original, value })
+        return true
+      })
+    })
+  })
+  try {
+    return createValidatedConfig({
+      schema: hostile,
+      source: { APP_NAME: 'the-secret-value' }
+    }) as never
+  } finally {
+    defineProp(owner, key, original)
+  }
+}
+
 describe('the reads of the service and the serializer of the root, after the boot', () => {
   it('answer as they did when a built-in they use is replaced later', () => {
     const config = createValidatedConfig({ schema, source: {} })
@@ -130,31 +154,103 @@ describe('the redaction of the configuration', () => {
     expect(JSON.stringify(config)).not.toContain('the-secret-value')
     expect(inspect(config)).not.toContain('the-secret-value')
   })
+
+  it.each([
+    ['Object.assign copying nothing', Object, 'assign', (target: unknown) => target],
+    [
+      'Object.create handing out an object that drops what is written to it',
+      Object,
+      'create',
+      () => ({ set value(_dropped: unknown) {} })
+    ]
+  ])('survives %s while the validation runs', (_label, owner, key, value) => {
+    const config = builtWithReplaced(owner, key, value)
+
+    expect(JSON.stringify(config)).not.toContain('the-secret-value')
+    expect(inspect(config)).not.toContain('the-secret-value')
+  })
+})
+
+/**
+ * Runs a validation whose rule on `app.name` replaces `key` of `owner` with `value` and then fails with a
+ * message holding a bell character, puts the original descriptor back, and returns what was thrown.
+ */
+function refusedWithReplaced(owner: object, key: PropertyKey, value: unknown): unknown {
+  const original = getDescriptor(owner, key) as PropertyDescriptor
+  const hostile = defineEnv({
+    app: z.object({
+      name: z.string().refine(
+        () => {
+          defineProp(owner, key, { ...original, value })
+          return false
+        },
+        { message: 'bell\u0007' }
+      )
+    })
+  })
+  try {
+    createValidatedConfig({ schema: hostile, source: { APP_NAME: 'the-secret-value' } })
+  } catch (error) {
+    return error
+  } finally {
+    defineProp(owner, key, original)
+  }
+  return undefined
+}
+
+describe('the error a failed validation raises', () => {
+  const ruleIssue = {
+    path: 'app.name',
+    variable: 'APP_NAME',
+    code: ConfigErrorCode.INVALID,
+    message: 'bell\\u0007'
+  }
+  // Every control character but the line feed, which the report lays out its lines with.
+  const controlCharacter = /[^\P{Cc}\n]/u
+
+  /** Asserts the fields, the freeze and the escaping the error promises, whatever issue it carries. */
+  function expectSoundError(caught: unknown): BymaxConfigValidationError {
+    expect(caught).toBeInstanceOf(BymaxConfigValidationError)
+    const error = caught as BymaxConfigValidationError
+    expect(error.code).toBe(ConfigErrorCode.VALIDATION)
+    expect(error.name).toBe('BymaxConfigValidationError')
+    expect(error.issues.length).toBeGreaterThan(0)
+    expect(Object.isFrozen(error.issues)).toBe(true)
+    for (const issue of error.issues) {
+      expect(Object.isFrozen(issue)).toBe(true)
+      expect(issue.message).not.toMatch(controlCharacter)
+    }
+    expect(error.message).not.toMatch(controlCharacter)
+    expect(`${error.message}${JSON.stringify(error)}`).not.toContain('the-secret-value')
+    return error
+  }
+
+  it.each([
+    ['Number.prototype.toString', Number.prototype, 'toString', () => '\u001b[31m'],
+    ['String.prototype.codePointAt', String.prototype, 'codePointAt', () => 0x41],
+    ['String.fromCodePoint', String, 'fromCodePoint', () => '\u0007'],
+    ['RegExp.prototype.exec', RegExp.prototype, 'exec', () => null],
+    ['String.prototype.padStart', String.prototype, 'padStart', (text: string) => text],
+    ['Reflect.get', Reflect, 'get', () => 'replaced'],
+    ['Object.freeze', Object, 'freeze', (target: unknown) => target],
+    ['Object.setPrototypeOf', Object, 'setPrototypeOf', (target: unknown) => target]
+  ])(
+    'carries the rule issue escaped and frozen when %s is replaced while the validation runs',
+    (_label, owner, key, value) => {
+      const error = expectSoundError(refusedWithReplaced(owner, key, value))
+
+      expect(error.issues).toEqual([ruleIssue])
+      expect(error.message).toContain('bell\\u0007')
+    }
+  )
+
+  it('keeps its fields, freeze and escaping when Object.defineProperty is replaced while the validation runs', () => {
+    expectSoundError(refusedWithReplaced(Object, 'defineProperty', (target: unknown) => target))
+  })
 })
 
 describe('the freezing of the configuration', () => {
   const arrayIteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]()) as object
-
-  /**
-   * Builds the configuration with a rule that replaces `key` of `owner` with `value` while the
-   * validation runs, and puts the original descriptor back once it is built.
-   */
-  function builtWithReplaced(owner: object, key: PropertyKey, value: unknown): { app: object } {
-    const original = getDescriptor(owner, key) as PropertyDescriptor
-    const hostile = defineEnv({
-      app: z.object({
-        name: z.string().refine(() => {
-          defineProp(owner, key, { ...original, value })
-          return true
-        })
-      })
-    })
-    try {
-      return createValidatedConfig({ schema: hostile, source: { APP_NAME: 'n' } }) as never
-    } finally {
-      defineProp(owner, key, original)
-    }
-  }
 
   it.each([
     ['Object.isFrozen answering true', Object, 'isFrozen', () => true],

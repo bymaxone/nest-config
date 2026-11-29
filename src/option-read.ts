@@ -6,10 +6,12 @@
  * @layer Utility
  */
 
-/** The built-ins the reader walks with, taken when the module loads so a later replacement is not followed. */
+/** The built-ins the reader walks with and `bare` copies with, taken when the module loads so a later replacement is not followed. */
 const hasOwn = Object.hasOwn
 const getPrototypeOf = Object.getPrototypeOf
 const reflectGet = Reflect.get
+const assign = Object.assign
+const create = Object.create
 
 /**
  * Copy the entries into an object with no prototype, so that what Nest reads from it by name answers for
@@ -21,7 +23,7 @@ const reflectGet = Reflect.get
  * @returns An object with no prototype holding the entries.
  */
 export function bare<TValues extends object>(values: TValues): TValues {
-  return Object.assign(Object.create(null) as TValues, values)
+  return assign(create(null) as TValues, values)
 }
 
 /**

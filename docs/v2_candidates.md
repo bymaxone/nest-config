@@ -9,8 +9,9 @@ takes, and where the measurement is.
 
 ## Built-ins read live while a validation runs
 
-The freeze of the validated object (`src/deep-freeze.ts`) and the option reader take what they call
-at load. What follows does not.
+The freeze of the validated object (`src/deep-freeze.ts`), the redaction of its root, the fields,
+freeze and escaping of the error, and the option reader take what they call at load, and
+`src/builtins.after-boot.spec.ts` replaces each from inside a rule. What follows does not.
 
 Reads of a global by name, inside a function that runs after host code may have run. Found with a
 TypeScript AST scan of `src/*.ts` (specs excluded), value positions only:
@@ -26,13 +27,10 @@ TypeScript AST scan of `src/*.ts` (specs excluded), value positions only:
 | `env-validator.ts`      | `Array.isArray`, `Symbol.toStringTag`                                        | 630, 633                                         |
 | `env-validator.ts`      | `String()`                                                                   | 269, 270, 628                                    |
 | `env-validator.ts`      | `new Map`                                                                    | 372                                              |
-| `errors.ts`             | `Object.defineProperty`                                                      | 290, 303, 313                                    |
-| `errors.ts`             | `Object.freeze`, `Object.setPrototypeOf`                                     | 147, 317, 325                                    |
-| `errors.ts`             | `Array.isArray`, `Number.isInteger`, `Object.keys`                           | 169, 173, 183                                    |
-| `errors.ts`             | `Number()`, `String()`                                                       | 104, 105                                         |
-| `errors.ts`             | `new TypeError`, `new RangeError` (changes only the class of what is thrown) | 121, 140, 170, 174, 179, 184, 190                |
+| `errors.ts`             | `Array.isArray`, `Number.isInteger`, `Object.keys`                           | 179, 183, 193                                    |
+| `errors.ts`             | `Number()`, `String()`                                                       | 114, 115                                         |
+| `errors.ts`             | `new TypeError`, `new RangeError` (changes only the class of what is thrown) | 131, 150, 180, 184, 189, 194, 200                |
 | `host-promise.ts`       | `new TypeError` (changes only the class of what is thrown)                   | 56                                               |
-| `option-read.ts`        | `Object.assign`, `Object.create`                                             | 24                                               |
 | `source-mapping.ts`     | `Object.entries`, `Object.fromEntries`                                       | 187, 188, 212, 273, 274, 331, 332, 392, 393, 420 |
 
 Line numbers drift as the files change; re-run the scan rather than trusting them.

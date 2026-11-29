@@ -352,9 +352,11 @@ schema that throws is reported as one issue for the whole schema (`a rule threw 
 `cause`, on purpose: what a rule throws can quote the value it received, and the cause is printed with
 the error.
 
-The library captures the built-ins it calls directly when it is imported: `String.prototype.codePointAt`,
-`String.fromCodePoint`, `RegExp.prototype.exec`, `Reflect.get` and `Reflect.set`, which copy and escape the
-issues of an error, and `Object.hasOwn` and `Object.getPrototypeOf`, which the option reader walks with. It does not defend its dependencies, or the built-ins it reads live, against a
+The library captures some of the built-ins it calls when it is imported: `String.prototype.codePointAt`,
+`String.fromCodePoint`, `Number.prototype.toString`, `RegExp.prototype.exec` and `Reflect.get`, which copy and
+escape the issues of an error; `Object.defineProperty`, `Object.freeze` and `Object.setPrototypeOf`, which
+define the error's fields; `Object.assign` and `Object.create`, which build its descriptors with no prototype;
+and `Object.hasOwn` and `Object.getPrototypeOf`, which the option reader walks with. It does not defend its dependencies, or the built-ins it reads live, against a
 replacement made after the import: code that does that is already running with the process's authority.
 A name planted on `Object.prototype` is a different case and is handled: it is never taken for an option,
 nor for a `meta({ open })` or `meta({ env })` of a schema. The rule is: an option is read unless the first
@@ -368,8 +370,8 @@ with the one it recorded, by identity. One that was replaced is refused
 with a `BymaxConfigValidationError` that carries the number replaced and nothing else, and nothing throws at
 import. Load order matters: a polyfill that replaces a built-in after the library is imported is refused at
 boot, so load polyfills first. The library takes the engine's `Promise` from the prototype of an async function's promise and never reads the global one, so a global replaced before the import (zone.js, bluebird, a subclass, a wrapper) still loads. The import stops and names the cause only when the `constructor` of that prototype is not a function whose `prototype` is that prototype; a replacement of both is not told apart. A replacement made before the import is outside what the library can check: if `Object.getOwnPropertyDescriptor` throws before the package is imported, the compiled import helper of the package fails before any code of the library runs. The reads of `ConfigService` do not check again after the boot, and the
-redaction of the configuration uses the `Object.defineProperty` taken at load, so a replacement made while the
-validation runs cannot leave its values printable.
+redaction of the configuration uses the `Object.defineProperty`, `Object.assign` and `Object.create` taken at
+load, so a replacement made while the validation runs cannot leave its values printable.
 
 These checks are best-effort hardening, not a security boundary: code in the same process is trusted, as it
 is in Node, and the threat model in `SECURITY.md` names the limits that remain.
@@ -666,11 +668,13 @@ elements, so a base64-decoded key stays writable. The object that holds it is fr
 
 Some built-ins are taken when the module loads, so host code that replaces one while a validation runs, from
 a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object
-(`Object.freeze`, `Object.isFrozen`, `Object.values`, `ArrayBuffer.isView`, walked by index) and the
-option reader listed above. The rest of what a validation calls is read live: the check at the entry point compares the
-built-ins before the validation starts, not after host code inside it has run. A replacement made from
-inside the validation can therefore change how the schema is mapped, the source read, the issues
-reported and escaped, and the redaction of the root; the sites are listed in [docs/v2_candidates.md](docs/v2_candidates.md). What the library
+(`Object.freeze`, `Object.isFrozen`, `Object.values`, `ArrayBuffer.isView`, walked by index), the redaction
+of its root, the fields, freeze and escaping of the error, and the option reader, all listed above. The rest
+of what a validation calls is read live: the check at the entry point compares the built-ins before the
+validation starts, not after host code inside it has run. A replacement made from inside the validation can
+therefore change how the schema is mapped, the source read and which issues are reported, or turn the
+refusal into a `TypeError` of the library's; the sites are listed in
+[docs/v2_candidates.md](docs/v2_candidates.md). What the library
 reads through Zod is Zod's: a read-only property defined on the root prototype under the name of a declared
 leaf, with no variable set for it, can end up as that leaf's value, because the parsed object is assembled
 by Zod and not by the library. That is a limit, not a defence: code able to define properties on
@@ -1204,8 +1208,9 @@ the `onValidationError` hook.
 6. **No defence against a built-in replaced inside a validation.** Host code
    that runs during a validation (a rule, a getter of the source or of the
    schema) and replaces a built-in the library reads live can change how the
-   environment is mapped, reported and redacted. The freeze of the validated
-   object is not affected. See
+   environment is mapped and which issues are reported. The freeze and the
+   redaction of the validated object, and the fields, freeze and escaping of
+   the error, are not affected. See
    [What a planted property can still reach](#what-a-planted-property-can-still-reach).
 
 ## 🤝 Contributing

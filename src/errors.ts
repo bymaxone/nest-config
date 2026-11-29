@@ -41,14 +41,24 @@ export const ConfigErrorCode = Object.freeze({
 const MAX_FIELD_LENGTH = 200
 
 /**
- * The built-ins the copy and the escaping of an issue read with (`codePointAt`, `fromCodePoint`, the regex
- * `exec` and `Reflect.get`), taken at load so that a later replacement is not followed.
+ * The built-ins the copy and the escaping of an issue read with (`codePointAt`, `fromCodePoint`, the
+ * number's `toString`, the regex `exec` and `Reflect.get`), taken at load so that a later replacement is not followed.
  */
 const codePointAt = String.prototype.codePointAt
 const fromCodePoint = String.fromCodePoint
+const numberToString = Number.prototype.toString
 const execUnsafe = RegExp.prototype.exec
 const reflectGet = Reflect.get
 const nativeApplyAtLoad = Reflect.apply
+
+/**
+ * The built-ins the constructor defines, freezes and links the error with, taken at load: a validation runs
+ * host code before it raises, and a replacement that code made must not leave the error without its fields
+ * or with a writable list.
+ */
+const defineOwn = Object.defineProperty
+const freezeOwn = Object.freeze
+const setPrototype = Object.setPrototypeOf
 
 /**
  * Characters that change how text reads on a terminal or in a log line without being visible, by
@@ -75,7 +85,7 @@ function printable(text: string): string {
     const code = nativeApplyAtLoad(codePointAt, text, [at]) as number
     const character = fromCodePoint(code)
     at += character.length
-    const hex = code.toString(16)
+    const hex = nativeApplyAtLoad(numberToString, code, [16]) as string
     // A code point past U+FFFF is braced, so its escape cannot be read as a shorter one plus a digit.
     const piece =
       nativeApplyAtLoad(execUnsafe, UNSAFE_CHARACTER, [character]) !== null
@@ -144,7 +154,7 @@ function copyIssue(issue: object, index: number): ConfigIssue {
     return printable(value)
   }
   // Each field by name: no iterator of the realm, which a host can replace, takes part in the copy.
-  return Object.freeze({
+  return freezeOwn({
     path: read('path'),
     variable: read('variable'),
     code: read('code') as ConfigIssue['code'],
@@ -287,7 +297,7 @@ export class BymaxConfigValidationError extends Error {
     // String(error) and stack traces.
     // Descriptors are built with no prototype, so a `get`, `set` or `value` planted on the root prototype
     // is not read from them.
-    Object.defineProperty(
+    defineOwn(
       this,
       'name',
       bare({
@@ -300,7 +310,7 @@ export class BymaxConfigValidationError extends Error {
     // `code` and `issues` are own fields written by definition, never by assignment: an assignment
     // consults the prototype chain, where a read-only or accessor field planted on the root prototype
     // would make it throw or hand the value to a setter that discards it.
-    Object.defineProperty(
+    defineOwn(
       this,
       'code',
       bare({
@@ -310,11 +320,11 @@ export class BymaxConfigValidationError extends Error {
         configurable: false
       })
     )
-    Object.defineProperty(
+    defineOwn(
       this,
       'issues',
       bare({
-        value: Object.freeze(normalized),
+        value: freezeOwn(normalized),
         enumerable: true,
         writable: false,
         configurable: false
@@ -322,7 +332,7 @@ export class BymaxConfigValidationError extends Error {
     )
     // Restore the prototype chain so `instanceof` holds across transpilation
     // targets and ESM/CJS realm boundaries.
-    Object.setPrototypeOf(this, BymaxConfigValidationError.prototype)
+    setPrototype(this, BymaxConfigValidationError.prototype)
   }
 }
 

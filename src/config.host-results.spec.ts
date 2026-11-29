@@ -566,9 +566,14 @@ describe('an unknown override key of the test helpers', () => {
 })
 
 describe('a getter that throws a validation error the host built', () => {
-  const own = new BymaxConfigValidationError([
-    { path: 'host', variable: 'HOST', code: ConfigErrorCode.INVALID, message: 'host issue' }
-  ])
+  // Built in a hook, not in the describe body: an error constructor that throws here fails each
+  // test of this block, where in the describe body it would fail collection of the whole file.
+  let own: BymaxConfigValidationError
+  beforeEach(() => {
+    own = new BymaxConfigValidationError([
+      { path: 'host', variable: 'HOST', code: ConfigErrorCode.INVALID, message: 'host issue' }
+    ])
+  })
 
   it.each([
     [

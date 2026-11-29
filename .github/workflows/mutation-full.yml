@@ -35,12 +35,12 @@ jobs:
     with:
       inventory: enforce
       # The ceiling applies to each shard. Static mutants are tested, and each one reruns every test
-      # that loads its module: a run that tests them makes 2.9 times the test executions of one that
-      # ignores them, which took 61 min on one hosted runner, so about 177 min in all. Split four ways
-      # by the last run's per-file cost, the heaviest shard carries about half, near 88 min; five or
-      # six shards still leave 45 %, because src/builtins.ts alone is 43 % and a file is never split.
-      # Generous on purpose: nothing blocks on this job, so an over-wide ceiling costs only the minutes
-      # it uses, while an under-tight one costs the whole run and leaves the week without a baseline.
-      # Measured locally, a test runner peaks near 4 GiB, so a shard's runners fit in one runner's memory.
-      timeout-minutes: 120
+      # that loads its module, so the shard holding src/builtins.ts is the slowest: a file is never
+      # split, and that file alone carries over 40 % of the test executions. The slowest shard of run
+      # 46272738534 took 34m52s, with every shard's peak memory under 7.2 GiB. The ceiling is twice
+      # that, not the usual 1.5 times, because one sample is all there is, and another library's full
+      # run has taken 1.55 times as long on one hosted runner as on another, with the same score. A
+      # timeout throws away the week's verdict, while a loose ceiling costs only the minutes a run
+      # actually uses. Set it again once three weekly runs have been measured.
+      timeout-minutes: 70
       shards: 4

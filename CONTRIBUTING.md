@@ -60,7 +60,7 @@ from a pass.
 | -------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
 | `ci / Build`                           | `run-build: false` to the reusable      | The `verify` job here — build, output integrity across every subpath, size budget |
 | `ci / Mutation testing`                | Push to `main` and manual dispatch only | The release gate, run cold before tagging                                         |
-| `ci / Latest peers in range`           | Opt-in in the reusable, not enabled     | Nothing: no job installs a newer peer than the lockfile holds                     |
+| `ci / Latest peers in range`           | Opt-in in the reusable, not enabled     | Nothing                                                                           |
 | `security / Semgrep`                   | Opt-in in the reusable, not enabled     | The `codeql` workflow, a different static analyser                                |
 | `security / Audit registry signatures` | Opt-in in the reusable, not enabled     | Nothing                                                                           |
 

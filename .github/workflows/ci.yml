@@ -30,7 +30,7 @@ jobs:
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all
       # Typecheck and unit tests again with each named peer at the lowest version its declared
-      # range admits, so the range promises nothing the suite has not run against.
+      # range admits, so the declared floor is a version the suite has run against.
       peer-floor: zod
       run-mutation: true
       mutation-source-globs: '^(src/)'

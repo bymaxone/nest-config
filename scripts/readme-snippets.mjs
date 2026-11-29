@@ -231,9 +231,9 @@ function scaffoldConsumer() {
   )
   // The names a snippet uses without introducing them, typed for real so a call
   // made through one is checked instead of silently resolving to `any`. Copied with a
-  // `.ts` extension: the repository tsconfig sets `skipLibCheck`, a declaration file is
-  // never diagnosed, and a prelude type that stopped resolving would turn into `any`
-  // without a word.
+  // `.ts` extension: `skipLibCheck` leaves a declaration file undiagnosed, and as a
+  // source file the prelude is diagnosed whatever that option is set to, so a prelude
+  // type that stops resolving cannot turn into `any` without a word.
   copyFileSync(join(ROOT, 'scripts', 'readme-prelude.d.ts'), join(GATE_DIR, 'prelude.ts'))
 }
 

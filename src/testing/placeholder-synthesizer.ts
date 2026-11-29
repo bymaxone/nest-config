@@ -52,8 +52,10 @@ const PLACEHOLDER_TIME = '00:00:00'
  *
  * The runtime check object only carries the fields relevant to its `check`
  * discriminant (a `min_length` check has `minimum`, a `greater_than` check has
- * `value` and `inclusive`). This view types them all as present; each is read
- * only under the matching `check` branch, so the assertion is sound.
+ * `value` and `inclusive`). This view types them all as present, so a field of
+ * another kind of check reads as `undefined` under a type that says otherwise.
+ * A reader takes a field under the matching `check` branch or handles
+ * `undefined`, as the reads of `inclusive` and `format` outside a branch do.
  */
 interface CheckDefinition extends $ZodCheckDef {
   readonly format: string

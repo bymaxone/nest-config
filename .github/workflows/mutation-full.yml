@@ -34,9 +34,13 @@ jobs:
     uses: bymaxone/.github/.github/workflows/mutation-full.yml@v1
     with:
       inventory: enforce
-      # Measured cold: 27 min for the whole suite without the files that hold the baseline of built-ins,
-      # and 24 to 30 min for those two files alone (about 450 mutants, each one rerunning the cases that
-      # load the module afresh). Generous on purpose: nothing blocks on this job, so an over-wide ceiling costs only
-      # the minutes it uses, while an under-tight one costs the whole run and leaves the week without
-      # a measured baseline.
+      # The ceiling applies to each shard. Static mutants are tested, and each one reruns every test
+      # that loads its module: a run that tests them makes 2.9 times the test executions of one that
+      # ignores them, which took 61 min on one hosted runner, so about 177 min in all. Split four ways
+      # by the last run's per-file cost, the heaviest shard carries about half, near 88 min; five or
+      # six shards still leave 45 %, because src/builtins.ts alone is 43 % and a file is never split.
+      # Generous on purpose: nothing blocks on this job, so an over-wide ceiling costs only the minutes
+      # it uses, while an under-tight one costs the whole run and leaves the week without a baseline.
+      # Measured locally, a test runner peaks near 4 GiB, so a shard's runners fit in one runner's memory.
       timeout-minutes: 120
+      shards: 4

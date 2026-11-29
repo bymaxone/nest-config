@@ -367,6 +367,23 @@ describe('the log event written when the validation fails', () => {
     expect(order).toEqual(['log', 'hook'])
   })
 
+  it('hands a host-installed logger the BymaxConfig context', async () => {
+    /**
+     * A host filters and routes by context, which the Nest `Logger` appends as the last argument
+     * when it forwards to the installed logger.
+     */
+    const error = jest.fn()
+    Logger.overrideLogger({ log: () => undefined, warn: () => undefined, error })
+
+    try {
+      await rejection({ schema: multi, source: { SERVER_HOST: 'short' } })
+
+      expect(error).toHaveBeenCalledWith(expect.any(Object), undefined, 'BymaxConfig')
+    } finally {
+      Logger.overrideLogger(new ConsoleLogger())
+    }
+  })
+
   it('still rejects with the validation error and runs the hook when a host-installed logger throws', async () => {
     /**
      * The override is installed the way a host installs one, through the Nest `Logger`, so the call

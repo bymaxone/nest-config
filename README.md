@@ -666,12 +666,11 @@ elements, so a base64-decoded key stays writable. The object that holds it is fr
 
 Some built-ins are taken when the module loads, so host code that replaces one while a validation runs, from
 a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object
-(`Object.freeze`, `Object.isFrozen`, `Object.values`, `ArrayBuffer.isView`, walked by index), the
-redaction of the root (`Object.defineProperty`), the escaping of issue text and the option reader listed
-above. The rest of what a validation calls is read live: the check at the entry point compares the
+(`Object.freeze`, `Object.isFrozen`, `Object.values`, `ArrayBuffer.isView`, walked by index) and the
+option reader listed above. The rest of what a validation calls is read live: the check at the entry point compares the
 built-ins before the validation starts, not after host code inside it has run. A replacement made from
-inside the validation can therefore change how the schema is mapped, the source read and the issues
-reported; the sites are listed in [docs/v2_candidates.md](docs/v2_candidates.md). What the library
+inside the validation can therefore change how the schema is mapped, the source read, the issues
+reported and escaped, and the redaction of the root; the sites are listed in [docs/v2_candidates.md](docs/v2_candidates.md). What the library
 reads through Zod is Zod's: a read-only property defined on the root prototype under the name of a declared
 leaf, with no variable set for it, can end up as that leaf's value, because the parsed object is assembled
 by Zod and not by the library. That is a limit, not a defence: code able to define properties on
@@ -1205,8 +1204,8 @@ the `onValidationError` hook.
 6. **No defence against a built-in replaced inside a validation.** Host code
    that runs during a validation (a rule, a getter of the source or of the
    schema) and replaces a built-in the library reads live can change how the
-   environment is mapped and reported. The freeze and the redaction of the
-   validated object are not affected. See
+   environment is mapped, reported and redacted. The freeze of the validated
+   object is not affected. See
    [What a planted property can still reach](#what-a-planted-property-can-still-reach).
 
 ## 🤝 Contributing

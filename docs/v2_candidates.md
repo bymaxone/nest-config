@@ -9,9 +9,8 @@ takes, and where the measurement is.
 
 ## Built-ins read live while a validation runs
 
-The freeze of the validated object (`src/deep-freeze.ts`), the redaction of the root
-(`Object.defineProperty` in `src/config.providers.ts`), the escaping of issue text and the option
-reader take what they call at load. What follows does not.
+The freeze of the validated object (`src/deep-freeze.ts`) and the option reader take what they call
+at load. What follows does not.
 
 Reads of a global by name, inside a function that runs after host code may have run. Found with a
 TypeScript AST scan of `src/*.ts` (specs excluded), value positions only:
@@ -38,11 +37,9 @@ TypeScript AST scan of `src/*.ts` (specs excluded), value positions only:
 
 Line numbers drift as the files change; re-run the scan rather than trusting them.
 
-Beside these, the same functions call methods through the prototypes of arrays, strings, maps and sets,
-and iterate with `for...of` and spread, which read the iterators live. Lines matching
-`grep -cE '\.(map|filter|flatMap|some|every|includes|join|push|slice|sort|find|indexOf|split|replace|trim|startsWith|padEnd|padStart|repeat|toUpperCase|entries|keys|values|set|get|has|add)\(|for \(const .* of |\.\.\.'`:
-`env-validator.ts` 39, `source-mapping.ts` 18, `errors.ts` 2, `report-formatter.ts` 2,
-`constraint-message.ts` 1.
+Beside these, the same functions call methods through built-in prototypes, and iterate with
+`for...of` and spread, which read the iterators live; most are found by
+`grep -cE '\.(map|filter|flatMap|some|every|includes|join|push|slice|sort|find|indexOf|split|replace|trim|startsWith|padEnd|padStart|repeat|toUpperCase|entries|keys|values|set|get|has|add)\(|for \(const .* of |\.\.\.'`.
 
 Not listed: option parsing in `config.module.ts` and `config.providers.ts`, which runs before the entry
 check, so a replacement made there is refused by it; and the `ConfigService` constructor, which runs

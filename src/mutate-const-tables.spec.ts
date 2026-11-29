@@ -31,6 +31,15 @@ interface Result {
 const roots: string[] = []
 
 /**
+ * The environment without git's variables. A git hook exports GIT_DIR and others, and a fixture's git command
+ * would then write to that repository. Passed to every child: deleting from Jest's `process.env` does not
+ * reach them.
+ */
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
+/**
  * Lays out a git repository holding `files` (path to text), with the repository's own
  * `node_modules` linked in so the script finds `typescript`, and a checker that appends the text
  * of the file it is given to a log and exits 1 unless that text includes every `required` snippet.
@@ -38,7 +47,7 @@ const roots: string[] = []
 function repo(files: Record<string, string>, required: readonly string[]): string {
   const root = mkdtempSync(join(tmpdir(), 'mutate-const-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -60,7 +69,10 @@ function repo(files: Record<string, string>, required: readonly string[]): strin
     ].join('\n')
   )
   symlinkSync(REPOSITORY_MODULES, join(root, 'node_modules'))
-  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], { cwd: root })
+  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], {
+    cwd: root,
+    env: ENV
+  })
   return root
 }
 
@@ -72,7 +84,10 @@ const CHECKER = ['--', 'node', 'checker.mjs', '{file}', '--runInBand'] as const
 
 /** Runs the script against `root`, with the checker as the test command unless `args` say otherwise. */
 function run(root: string, args: readonly string[] = CHECKER): Result {
-  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], { encoding: 'utf8' })
+  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], {
+    encoding: 'utf8',
+    env: ENV
+  })
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
@@ -102,7 +117,10 @@ describe('mutate-const-tables', () => {
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
     const linked = join(root, 'linked', 'mutate-const-tables.mjs')
 
-    const result = spawnSync('node', [linked, '--root', root, ...CHECKER], { encoding: 'utf8' })
+    const result = spawnSync('node', [linked, '--root', root, ...CHECKER], {
+      encoding: 'utf8',
+      env: ENV
+    })
 
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('2 mutant(s) survived')
@@ -321,7 +339,8 @@ describe('mutate-const-tables', () => {
       ].join('\n')
     )
     const child = spawn('node', [SCRIPT, '--root', root, '--', 'node', 'hang.mjs'], {
-      stdio: 'ignore'
+      stdio: 'ignore',
+      env: ENV
     })
     const closed = new Promise<number | null>((done) => child.once('close', done))
     const deadline = Date.now() + 20_000

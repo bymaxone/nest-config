@@ -678,8 +678,7 @@ tests with none failing.
 
 Stryker recorded the 19 mutants in `errors.ts` and `report-formatter.ts` as RuntimeError because
 `src/config.host-results.spec.ts` built a `BymaxConfigValidationError` in a `describe` body: a mutant that makes the constructor throw failed
-collection of that whole file instead of failing a test. That fixture is built in a `beforeEach`,
-so such a mutant fails the tests of its block and the file still loads.
+collection of that whole file instead of failing a test.
 
 By hand, at `cbfba5a`, those 19 ended the Node process before Jest wrote a report:
 `src/config.providers.spec.ts` chained `.then` on a pending rejection with no rejection handler

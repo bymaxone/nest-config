@@ -366,8 +366,7 @@ with the one it recorded, by identity. One that was replaced is refused
 with a `BymaxConfigValidationError` that carries the number replaced and nothing else, and nothing throws at
 import. Load order matters: a polyfill that replaces a built-in after the library is imported is refused at
 boot, so load polyfills first. The library takes the engine's `Promise` from the prototype of an async function's promise and never reads the global one, so a global replaced before the import (zone.js, bluebird, a subclass, a wrapper) still loads. The import stops and names the cause only when the `constructor` of that prototype is not a function whose `prototype` is that prototype; a replacement of both is not told apart. A replacement made before the import is outside what the library can check: if `Object.getOwnPropertyDescriptor` throws before the package is imported, the compiled import helper of the package fails before any code of the library runs. The reads of `ConfigService` do not check again after the boot, and the
-redaction of the configuration uses the `Object.defineProperty`, `Object.assign` and `Object.create` taken at
-load, so a replacement made while the validation runs cannot leave its values printable.
+redaction of the configuration uses built-ins taken at load, so a replacement made while the validation runs cannot leave its values printable.
 
 These checks are best-effort hardening, not a security boundary: code in the same process is trusted, as it
 is in Node, and the threat model in `SECURITY.md` names the limits that remain.
@@ -666,10 +665,10 @@ Some built-ins are taken when the module loads, so host code that replaces one w
 a rule or a getter of the source for example, cannot change what they do: the freeze of the validated object, the redaction
 of its root, the fields, freeze and escaping of the error, and the option reader. The rest
 of what a validation calls is read live. The built-ins are compared with their load-time values before
-the validation starts and again when it returns, and one still replaced then refuses the boot; but a rule
-is host code and can undo its own change, and a replacement made and undone inside the validation can
-change how the schema is mapped, the source read and which issues are reported, or turn the refusal into a
-`TypeError` of the library's. Zod collects its issues with `Array.prototype.push`, so a rule that replaces
+the validation starts and again when it returns, and one still replaced then refuses the boot, possibly
+with a `TypeError` of the library's; but a rule is host code and can undo its own change, and a replacement
+made and undone inside the validation can change how the schema is mapped, the source read and which
+issues are reported. Zod collects its issues with `Array.prototype.push`, so a rule that replaces
 it and puts it back before the validation returns can make an invalid source pass. The sites are listed in
 [docs/v2_candidates.md](docs/v2_candidates.md). What the library
 reads through Zod is Zod's: a read-only property defined on the root prototype under the name of a declared
@@ -1202,10 +1201,11 @@ the `onValidationError` hook.
    variable and a misspelled local one are indistinguishable by name, so
    `meta({ open: true })` accepts both. See
    [Strict mode and shared prefixes](#strict-mode-and-shared-prefixes).
-6. **No defence against a built-in replaced inside a validation.** Host code
-   that runs during a validation (a rule, a getter of the source or of the
-   schema) and replaces a built-in the library reads live can change how the
-   environment is mapped and which issues are reported. The freeze and the
+6. **No defence against a built-in replaced and put back inside a validation.**
+   Host code that runs during a validation (a rule, a getter of the source or
+   of the schema) and replaces a built-in the library reads live, then puts it
+   back before the validation returns, can change how the environment is
+   mapped and which issues are reported. The freeze and the
    redaction of the validated object, and the fields, freeze and escaping of
    the error, are not affected. See
    [What a planted property can still reach](#what-a-planted-property-can-still-reach).

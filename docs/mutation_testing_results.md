@@ -725,8 +725,7 @@ array or a `toString` object written as a `custom` message, which the second sen
 `stryker.config.json` sets `ignoreStatic: false`, so mutants in code that runs once when a module
 loads are tested instead of dropped. Command: the `Mutation (full)` workflow, run cold on `main` at
 `c040ec7` in four shards on hosted runners. Run
-[46272738534](https://github.com/bymaxone/nest-config/actions/runs/46272738534); every job
-concluded `success`. The aggregate job merged the four shard reports, applied `break: 100` to the
+[46272738534](https://github.com/bymaxone/nest-config/actions/runs/46272738534). The aggregate job merged the four shard reports, applied `break: 100` to the
 merged score and ran the inventory check: all 1536 unit tests ran in the mutation run, with 14
 exempt spec files left out.
 
@@ -754,7 +753,7 @@ logger receives the `BymaxConfig` context, and a run scoped to that file kills i
 The Timeout and RuntimeError mutants are the same set in both columns, compared by file, mutator
 and replacement. So the 30 RuntimeError mutants run by hand above are still the ones this run
 reports. In `captured.ts`, their lines are two further down than in the table above (`:42`, `:43`,
-`:210`, `:212`), because a formatting change moved them.
+`:210`, `:212`).
 
 Testing static mutants costs time: each one reruns every test that loads its module. The run made
 755,376 test executions, against 256,178 for the static-ignored run.

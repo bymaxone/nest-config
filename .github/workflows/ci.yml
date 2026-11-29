@@ -230,10 +230,13 @@ jobs:
   # For the same reason every job that runs on every event has to be `success`
   # here: a `cancelled` one, which a queue timeout produces, is not a pass, and
   # `skipped` is allowed only for `security`, which carries an `if`.
+  #
+  # `full-mutation` is held to what `ci` asked for: `success` when a full run is due and
+  # `skipped` otherwise.
   ci-pass:
     name: CI passed
     if: always()
-    needs: [ci, verify, e2e, secret-scan, security]
+    needs: [ci, verify, e2e, secret-scan, security, full-mutation]
     runs-on: ubuntu-latest
     # Once this is the required check, a hung runner holds every merge behind it
     # for GitHub's default of six hours. The job is one comparison, so a short
@@ -252,11 +255,12 @@ jobs:
             echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' | sort
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Fail unless every dependency succeeded, or security was skipped
+      - name: Fail unless every dependency has the result it should
         if: >-
           needs.ci.result != 'success' ||
           needs.verify.result != 'success' ||
           needs.e2e.result != 'success' ||
           needs['secret-scan'].result != 'success' ||
+          needs['full-mutation'].result != (needs.ci.outputs.mutation-full-needed == 'true' && 'success' || 'skipped') ||
           (needs.security.result != 'success' && needs.security.result != 'skipped')
         run: exit 1

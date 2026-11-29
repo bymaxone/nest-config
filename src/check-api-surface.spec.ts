@@ -8,9 +8,9 @@
  * the exit code and the printed diff are what the cases assert.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'check-api-surface.mjs')
 
@@ -65,6 +65,23 @@ afterAll(() => {
 })
 
 describe('check-api-surface', () => {
+  // A symlinked directory is a second spelling of the script's path; a skipped run exits 0, so
+  // the gate would pass an undocumented change unread.
+  it('runs when its path goes through a symlink', () => {
+    const previous = layout('1.4.4', BASE)
+    const current = layout('1.4.5', BASE.replace('level?: string;', 'level?: number;'))
+    symlinkSync(dirname(SCRIPT), join(current, 'linked'), 'dir')
+    const linked = join(current, 'linked', 'check-api-surface.mjs')
+
+    const run = spawnSync('node', [linked, '--against', previous], {
+      cwd: current,
+      encoding: 'utf8'
+    })
+
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('Apply to a derived backend')
+  })
+
   describe('a change to the public declarations with no CHANGELOG note fails', () => {
     it.each([
       [

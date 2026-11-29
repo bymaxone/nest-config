@@ -7,9 +7,9 @@
  * its exit code are what the cases assert.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'strip-bundle-comments.mjs')
@@ -48,6 +48,19 @@ afterAll(() => {
 })
 
 describe('strip-bundle-comments', () => {
+  // A symlinked directory is a second spelling of the script's path; a skipped run exits 0 and
+  // leaves the comments in the bundle.
+  it('runs when its path goes through a symlink', () => {
+    const dist = layout({ 'index.mjs': 'export const a = 1 // trailing\n' })
+    const linked = join(dirname(dist), 'linked')
+    symlinkSync(dirname(SCRIPT), linked, 'dir')
+
+    const result = spawnSync(process.execPath, [join(linked, 'strip-bundle-comments.mjs'), dist])
+
+    expect(result.status).toBe(0)
+    expect(read(dist, 'index.mjs')).toBe('export const a = 1\n')
+  })
+
   // The point of the step: prose that no runtime reads leaves the bundle, the code does not change.
   it('removes block comments, line comments and trailing comments', () => {
     const dist = layout({

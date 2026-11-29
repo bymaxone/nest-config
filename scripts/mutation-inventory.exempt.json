@@ -49,7 +49,7 @@
   },
   {
     "file": "src/stryker-scope.spec.ts",
-    "reason": "Pins which shipped files the mutation run covers by reading tsup.config.ts, stryker.config.json and the source tree. Its only import from src/ is stryker-scope.data.ts, which is data for the spec and is not mutated, so no mutant can select it."
+    "reason": "Pins which shipped files the mutation run covers by reading tsup.config.ts, stryker.config.json and the source tree. Its imports from src/ are stryker-scope.data.ts and the type-only stryker-scope.types.ts, neither of which is mutated, so no mutant can select it."
   },
   {
     "file": "src/types.spec.ts",

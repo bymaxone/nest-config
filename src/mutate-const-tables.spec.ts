@@ -96,6 +96,18 @@ afterAll(() => {
 const TABLE = 'export const T = { a: 1, b: 2 } as const\n'
 
 describe('mutate-const-tables', () => {
+  // A symlinked directory is a second spelling of the script's path; a skipped run exits 0.
+  it('should run when its path goes through a symlink', () => {
+    const root = repo({ 'src/table.ts': TABLE }, ['a: 1'])
+    symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
+    const linked = join(root, 'linked', 'mutate-const-tables.mjs')
+
+    const result = spawnSync('node', [linked, '--root', root, ...CHECKER], { encoding: 'utf8' })
+
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('2 mutant(s) survived')
+  })
+
   // A checker that pins every entry by exact text kills the removal and the bump of each one.
   it('should kill every mutant of a table the command pins in full', () => {
     const root = repo({ 'src/table.ts': TABLE }, ['a: 1', 'b: 2'])

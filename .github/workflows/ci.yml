@@ -29,6 +29,9 @@ jobs:
     with:
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all
+      # Typecheck and unit tests again with each named peer at the lowest version its declared
+      # range admits, so the declared floor is a version the suite has run against.
+      peer-floor: zod
       run-mutation: true
       mutation-source-globs: '^(src/)'
       # The per-push run is incremental and finishes in minutes; this ceiling exists for the

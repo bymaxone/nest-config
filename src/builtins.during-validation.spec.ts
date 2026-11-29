@@ -15,7 +15,7 @@ import { createValidatedConfig } from './config.providers'
 import { defineEnv } from './define-env'
 import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 
-type Owner = Record<PropertyKey, unknown>
+type Owner = object
 
 /** The refusal of the check after the validation, for this many built-ins still replaced. */
 function afterValidation(count: number): unknown {
@@ -91,7 +91,7 @@ function bootWithReplaced(owner: Owner, key: PropertyKey, value: unknown, restor
 
 describe('the check after the validation', () => {
   it('refuses the boot when a rule leaves Array.prototype.push doing nothing, which Zod collects issues with', () => {
-    const ending = bootWithReplaced(Array.prototype as unknown as Owner, 'push', () => 0)
+    const ending = bootWithReplaced(Array.prototype, 'push', () => 0)
 
     expect(ending.accepted).toBe(false)
     expect(ending.thrown).toBeInstanceOf(BymaxConfigValidationError)
@@ -100,7 +100,7 @@ describe('the check after the validation', () => {
   })
 
   it('refuses the boot when a rule that passes leaves a built-in replaced, with the count and no value', () => {
-    const owner = Math as unknown as Owner
+    const owner = Math
     const original = Object.getOwnPropertyDescriptor(owner, 'max') as PropertyDescriptor
     const schema = defineEnv({
       app: z.object({
@@ -131,17 +131,17 @@ describe('the check after the validation', () => {
   // A rule is host code and can undo its own change: a built-in put back before the validation returns
   // leaves nothing for the check to find, so the issues Zod dropped meanwhile stay dropped.
   it('cannot see a push that a later rule of the same validation put back, so the boot is accepted', () => {
-    const ending = bootWithReplaced(Array.prototype as unknown as Owner, 'push', () => 0, true)
+    const ending = bootWithReplaced(Array.prototype, 'push', () => 0, true)
 
     expect(ending.accepted).toBe(true)
   })
 })
 
-const AP = Array.prototype as unknown as Owner
-const MP = Map.prototype as unknown as Owner
-const SP = Set.prototype as unknown as Owner
-const OBJECT = Object as unknown as Owner
-const ARRAY = Array as unknown as Owner
+const AP = Array.prototype
+const MP = Map.prototype
+const SP = Set.prototype
+const OBJECT = Object
+const ARRAY = Array
 
 /** How the boot was refused: with the issues of the source, by the check after, or with a TypeError. */
 type Outcome = 'issues' | 'after validation' | 'TypeError' | 'other'
@@ -175,13 +175,7 @@ describe('a built-in replaced by a rule and left replaced', () => {
       (target: unknown) => target,
       'issues'
     ],
-    [
-      'Reflect.get answering undefined',
-      Reflect as unknown as Owner,
-      'get',
-      () => undefined,
-      'issues'
-    ],
+    ['Reflect.get answering undefined', Reflect, 'get', () => undefined, 'issues'],
     ['Map.prototype.get answering undefined', MP, 'get', () => undefined, 'issues'],
     ['Map.prototype.has answering false', MP, 'has', () => false, 'issues'],
     ['Map.prototype.has answering true', MP, 'has', () => true, 'issues'],
@@ -205,9 +199,9 @@ describe('a built-in replaced by a rule and left replaced', () => {
       },
       'issues'
     ],
-    ['String answering ""', globalThis as unknown as Owner, 'String', () => '', 'issues'],
+    ['String answering ""', globalThis, 'String', () => '', 'issues'],
     ['Array.isArray answering false', ARRAY, 'isArray', () => false, 'TypeError'],
-    ['JSON.stringify answering ""', JSON as unknown as Owner, 'stringify', () => '', 'issues']
+    ['JSON.stringify answering ""', JSON, 'stringify', () => '', 'issues']
   ])(
     'refuses the boot, with no value of the source, when %s',
     (_label, owner, key, value, outcome) => {

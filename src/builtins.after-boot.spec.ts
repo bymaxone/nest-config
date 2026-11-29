@@ -247,6 +247,32 @@ describe('the error a failed validation raises', () => {
   it('keeps its fields, freeze and escaping when Object.defineProperty is replaced while the validation runs', () => {
     expectSoundError(refusedWithReplaced(Object, 'defineProperty', (target: unknown) => target))
   })
+
+  // These are read live (a known limit): the refusal may come as a TypeError, but it is still raised, and
+  // none of its text, its stack or its cause carries a value of the source.
+  it.each([
+    ['Array.isArray answering false', Array, 'isArray', () => false],
+    ['Array.isArray answering true', Array, 'isArray', () => true],
+    ['Number.isInteger answering false', Number, 'isInteger', () => false],
+    ['Number.isInteger answering true', Number, 'isInteger', () => true],
+    ['Object.keys answering a planted name', Object, 'keys', () => ['planted']]
+  ])(
+    'still refuses, with no value of the source, when %s is replaced while the validation runs',
+    (_label, owner, key, value) => {
+      const caught = refusedWithReplaced(owner, key, value) as
+        (Error & { cause?: unknown }) | undefined
+
+      expect(caught).toBeInstanceOf(Error)
+      const text = [
+        caught?.message,
+        caught?.stack,
+        inspect(caught?.cause, { depth: 9 }),
+        inspect(caught, { depth: 9 }),
+        JSON.stringify(caught)
+      ]
+      expect(text.join('\n')).not.toContain('the-secret-value')
+    }
+  )
 })
 
 describe('the freezing of the configuration', () => {

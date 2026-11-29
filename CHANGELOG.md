@@ -15,6 +15,21 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-29
+
+### Changed
+
+- **The testing placeholder synthesizer reads a leaf's definition through the types `zod/v4/core` publishes** instead of a local copy of their shape. Behaviour is unchanged. The import is type-only and does not reach the bundle.
+
+### Build and release
+
+- **The release gate is a cold mutation run that tests static code.** Static mutants are no longer ignored: the score is 100 %, 1356 of 1356 valid mutants detected, with no mutant ignored or disabled. The `Mutation (full)` workflow runs the gate in four parallel shards, with a per-shard ceiling taken from the slowest measured shard. It runs weekly and on dispatch, and CI dispatches it when a run on `main` would be cold.
+- **The publish job's outbound connections are limited to the hosts a release needs**: the GitHub API and the Actions service, the npm registry, and Sigstore's Fulcio and Rekor. Any other host is refused. The build job still only audits its connections.
+- **CI checks more.** Secret scanning on every change, formatting, declaration files in the type check, and the e2e suite in lint, with no warning tolerated. CI also runs the declared zod floor, the abort-on-error and descriptor-literal checks, and every script test. Every unconditional job is required.
+- **The test fixtures that start git keep the caller's `GIT_*` variables out of their child processes**, so the suite run from a git hook does not write into the real repository.
+
+No declaration change: there is nothing to apply to a derived backend.
+
 ## [1.2.29] - 2026-11-26
 
 ### Fixed

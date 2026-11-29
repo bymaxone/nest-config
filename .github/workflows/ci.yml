@@ -230,7 +230,7 @@ jobs:
   #
   # For the same reason every job that runs on every event has to be `success`
   # here: a `cancelled` one, which a queue timeout produces, is not a pass, and
-  # `skipped` is allowed only for `security`, which carries an `if`.
+  # `skipped` is allowed for `security`, which carries an `if`; `full-mutation` follows its own rule below.
   #
   # `full-mutation` is held to what `ci` asked for: `success` when a full run is due and
   # `skipped` otherwise.

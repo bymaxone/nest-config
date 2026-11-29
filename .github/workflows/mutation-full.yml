@@ -40,3 +40,9 @@ jobs:
       # the minutes it uses, while an under-tight one costs the whole run and leaves the week without
       # a measured baseline.
       timeout-minutes: 120
+      # Static mutants are tested, and each one reruns every test that loads its module: they cost
+      # 2.9 times the test executions of a run that ignores them, which took 61 min on one hosted
+      # runner. Split four ways by the last run's per-file cost, the heaviest shard carries 47 % of
+      # the work, about 83 min. More shards do not help: src/builtins.ts alone is 43 % and a file is
+      # never split. Each shard holds about 4 GiB per test runner, inside one runner's memory.
+      shards: 4

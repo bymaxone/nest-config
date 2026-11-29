@@ -90,6 +90,8 @@ export default [
     },
     rules: {
       // TypeScript, strict: zero `any`, explicit return types on exports.
+      // The two base rules are off for TypeScript files: the compiler reports an undefined
+      // name itself, and `@typescript-eslint/no-unused-vars` replaces the base rule.
       'no-undef': 'off',
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': ['error', unusedVarsOptions],
@@ -121,7 +123,7 @@ export default [
       'no-restricted-imports': ['error', { paths: deniedImports }],
 
       // Security plugin rules
-      // Off: the rule has no option and reports any `object[name]` read through a variable, so it
+      // Off: the rule has no option and reports any `object[name]` access through a variable, so it
       // cannot tell the index of a counted loop or a key from the library's own list from a name a
       // caller chose.
       // What holds instead: review of every new computed access, and the cases in the specs that
@@ -220,9 +222,11 @@ export default [
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
+      // Specs have no public API, and the module-boundary rule below covers their exports.
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'error',
       '@typescript-eslint/no-unused-vars': ['error', unusedVarsOptions],
+      // The two base rules are off for the same reason as in the source block.
       'no-unused-vars': 'off',
       'no-undef': 'off',
       'no-console': 'error'

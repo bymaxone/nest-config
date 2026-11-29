@@ -25,13 +25,13 @@ We take vulnerability reports seriously and triage them ahead of feature work.
 
 Security patches are issued only for the latest minor release.
 
-| Version | Status                          |
-| ------- | ------------------------------- |
-| `1.2.x` | Active, receives security fixes |
-| `< 1.2` | Unsupported, upgrade            |
+| Version                                                | Status                          |
+| ------------------------------------------------------ | ------------------------------- |
+| The latest minor release (the npm `latest` tag's line) | Active, receives security fixes |
+| Every earlier minor release                            | Unsupported, upgrade            |
 
 Earlier versions receive no fixes and no backports. If you are on one, upgrade
-to the latest `1.2.x` release.
+to the latest release.
 
 ## Reporting a vulnerability
 
@@ -53,7 +53,7 @@ A useful report contains:
 
 - A clear description of the vulnerability and its impact (confidentiality,
   integrity, availability)
-- Step-by-step reproduction against the latest `1.2.x` release
+- Step-by-step reproduction against the latest release
 - The affected subpath (`.` or `./testing`)
 - A suggested fix or mitigation, if you have one
 - Whether you would like to be credited in the published advisory, and how
@@ -111,7 +111,7 @@ The following classes are explicitly in scope:
 
 These are not vulnerabilities in `@bymax-one/nest-config` itself:
 
-- Issues only reproducible in versions older than the latest `1.2.x` release
+- Issues only reproducible in versions older than the latest release
 - Misconfigurations in the consuming application, such as logging the typed
   config object's contents directly instead of through the package's error
   reporting path

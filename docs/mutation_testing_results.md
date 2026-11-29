@@ -1,7 +1,7 @@
 # Mutation Testing Results: @bymax-one/nest-config
 
-> **Last run:** 2026-11-26
-> **Command:** `pnpm mutation:full` (Stryker 9, jest runner, `coverageAnalysis: perTest`, `ignoreStatic: true`, `break: 100`) — the cold command, which the release gate requires; `pnpm mutation` reuses stored verdicts and cannot establish it
+> **Last run:** 2026-11-29
+> **Command:** the `Mutation (full)` workflow, a cold run split into four shards on hosted runners (Stryker 9, jest runner, `coverageAnalysis: perTest`, `ignoreStatic: false`, `break: 100`); `pnpm mutation:full` is the same cold run on one machine. The release gate requires a cold run; `pnpm mutation` reuses stored verdicts and cannot establish it
 > **Report:** [`../reports/mutation/mutation.html`](../reports/mutation/mutation.html)
 > **Plan:** [`mutation_testing_plan.md`](./mutation_testing_plan.md)
 
@@ -12,14 +12,15 @@
 | **Global mutation score**                          | **100.00 %**               |
 | Break threshold (`thresholds.break`)               | 100 % -> **PASS (exit 0)** |
 | Aspirational target (`thresholds.high`)            | 100 % -> **reached**       |
-| Killed                                             | 1296                       |
+| Killed                                             | 1329                       |
 | Survived                                           | 0                          |
-| Timeout (counts as detected)                       | 29                         |
-| Type-invalid mutants (checker-discarded, excluded) | 664                        |
+| Timeout (counts as detected)                       | 27                         |
+| Type-invalid mutants (checker-discarded, excluded) | 697                        |
 | Runtime errors (excluded)                          | 30, each run by hand below |
-| Ignored static mutants (`ignoreStatic`, excluded)  | 64                         |
+| Ignored                                            | 0                          |
 
-Score = `(killed + timeout) / (killed + timeout + survived)` = `1325 / 1325` = **100.00 %**.
+Score = `(killed + timeout) / (killed + timeout + survived)` = `1356 / 1356` = **100.00 %**.
+Static mutants are tested, not ignored: see the dated re-run of 2026-11-29 at the end.
 `pnpm mutation` exits green against `break: 100`, which is also the `high` and `low` target.
 
 The moves that produced that number are different in kind.
@@ -718,3 +719,51 @@ value, and a `custom` issue whose `message` holds it, beside a second invalid va
 
 Both README sentences hold, so the README is unchanged. The single `(schema)` line also appears for an
 array or a `toString` object written as a `custom` message, which the second sentence does not name.
+
+## Re-run — 2026-11-29 (static mutants tested)
+
+`stryker.config.json` sets `ignoreStatic: false`, so mutants in code that runs once when a module
+loads are tested instead of dropped. Command: the `Mutation (full)` workflow, run cold on `main` at
+`c040ec7` in four shards on hosted runners. Run
+[46272738534](https://github.com/bymaxone/nest-config/actions/runs/46272738534). The aggregate job merged the four shard reports, applied `break: 100` to the
+merged score and ran the inventory check: all 1536 unit tests ran in the mutation run, with 14
+exempt spec files left out.
+
+| Metric                      | Static ignored (2026-11-29, `a1010a7`) | Static tested (`c040ec7`) |
+| --------------------------- | -------------------------------------- | ------------------------- |
+| **Mutation score**          | **100.00 %**                           | **100.00 %**              |
+| Killed                      | 1281                                   | 1329                      |
+| Surviving mutants           | 0                                      | 0                         |
+| Timeout                     | 27                                     | 27                        |
+| Ignored                     | 64                                     | 0                         |
+| Break threshold             | 100 % -> PASS                          | 100 % -> PASS             |
+| CompileError (type-invalid) | 681                                    | 697                       |
+| RuntimeError                | 30                                     | 30                        |
+| Mutants                     | 2083                                   | 2083                      |
+
+The static-ignored column is run
+[46266295809](https://github.com/bymaxone/nest-config/actions/runs/46266295809). The 64 mutants
+it ignored are tested here: 48 are killed and 16 are discarded by the type checker. Score =
+`1356 / 1356`.
+
+The one static mutant the suite first let survive was the logger context of the validation
+report, at `config.providers.ts`. `src/config.providers.spec.ts` now asserts that a host-installed
+logger receives the `BymaxConfig` context, and a run scoped to that file kills it.
+
+The Timeout and RuntimeError mutants are the same set in both columns, compared by file, mutator
+and replacement. So the 30 RuntimeError mutants run by hand above are still the ones this run
+reports. In `captured.ts`, their lines are two further down than in the table above (`:42`, `:43`,
+`:210`, `:212`).
+
+Testing static mutants costs time: each one reruns every test that loads its module. The run made
+755,376 test executions, against 256,178 for the static-ignored run.
+
+| Shard | Files                                                                                                                             | Wall time | Peak RSS |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | --------- | -------- |
+| 1     | `config.module-definition`, `config.options`, `env-validator`, `testing/config-testing.module`, `testing/placeholder-synthesizer` | 13m31s    | 6585 MiB |
+| 2     | `builtins`, `captured`, `config.tokens`, `option-read`                                                                            | 34m52s    | 7288 MiB |
+| 3     | `config.providers`, `config.service`, `constraint-message`, `deep-freeze`, `source-mapping`, `types`                              | 11m47s    | 6098 MiB |
+| 4     | `config.module`, `define-env`, `errors`, `host-promise`, `report-formatter`, `testing/create-test-config`                         | 21m05s    | 5273 MiB |
+
+`src/builtins.ts` alone carries 42.8 % of the test executions, and a file is never split across
+shards, so the shard holding it is the slowest.

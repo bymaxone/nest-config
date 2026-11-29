@@ -46,8 +46,10 @@ All of the following must pass:
 - **Build**: tsup produces ESM + CJS + `.d.ts` for every subpath
 - **Size**: every subpath stays within the budget in `scripts/check-size.mjs`
 
-Mutation testing (`pnpm mutation:full`) is a release gate, run manually before
-tagging a version, never on every PR.
+Mutation testing is a release gate, never run on every PR: a cold run at 100 % on
+the commit a release is cut from. The `Mutation (full)` workflow, dispatched on
+`main`, makes that run on hosted runners in four parallel shards; `pnpm mutation:full`
+makes the same run on one machine. The same workflow also runs every week.
 
 ### Some checks always report `SKIPPED`, and none of them is a path filter
 
@@ -56,13 +58,14 @@ whatever the diff touches. That is deliberate, and it is worth knowing because
 `SKIPPED` renders as a non-failure rather than as something visibly different
 from a pass.
 
-| Check                                  | Why it never runs                       | What covers it instead                                                            |
-| -------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `ci / Build`                           | `run-build: false` to the reusable      | The `verify` job here — build, output integrity across every subpath, size budget |
-| `ci / Mutation testing`                | Push to `main` and manual dispatch only | The release gate, run cold before tagging                                         |
-| `ci / Latest peers in range`           | Opt-in in the reusable, not enabled     | Nothing                                                                           |
-| `security / Semgrep`                   | Opt-in in the reusable, not enabled     | The `codeql` workflow, a different static analyser                                |
-| `security / Audit registry signatures` | Opt-in in the reusable, not enabled     | Nothing                                                                           |
+| Check                                  | Why it never runs                        | What covers it instead                                                            |
+| -------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
+| `ci / Build`                           | `run-build: false` to the reusable       | The `verify` job here — build, output integrity across every subpath, size budget |
+| `ci / Mutation testing`                | Push to `main` and manual dispatch only  | The release gate, run cold before tagging                                         |
+| `full-mutation`                        | On `main` only, when a run would be cold | The `Mutation (full)` workflow it dispatches, and its weekly run                  |
+| `ci / Latest peers in range`           | Opt-in in the reusable, not enabled      | Nothing                                                                           |
+| `security / Semgrep`                   | Opt-in in the reusable, not enabled      | The `codeql` workflow, a different static analyser                                |
+| `security / Audit registry signatures` | Opt-in in the reusable, not enabled      | Nothing                                                                           |
 
 There is no `paths` or `paths-ignore` filter anywhere in `ci.yml`, so nothing is
 skipped _because of_ which files a change touches — the same ones skip on a
@@ -107,9 +110,11 @@ require a public repository; this repository is public, so those jobs run.
 
 Go-live is a deliberate, manual sequence performed by a maintainer:
 
-1. **Verify the gates locally.** `pnpm mutation:full`, `pnpm prepublishOnly`,
-   `pnpm build && pnpm test:e2e`, and `pnpm publish --dry-run` (confirm the
-   tarball packs only `dist/`, `LICENSE`, `README.md`, and `CHANGELOG.md`).
+1. **Verify the gates.** A cold mutation run on the release commit (the
+   `Mutation (full)` workflow dispatched on `main`, or `pnpm mutation:full`
+   locally), then `pnpm prepublishOnly`, `pnpm build && pnpm test:e2e`, and
+   `pnpm publish --dry-run` (confirm the tarball packs only `dist/`, `LICENSE`,
+   `README.md`, and `CHANGELOG.md`).
 
    **`mutation:full`, not `mutation`.** `stryker.config.json` sets
    `incremental: true`, so `pnpm mutation` may reuse stored verdicts instead of

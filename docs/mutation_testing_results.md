@@ -94,9 +94,9 @@ non-equivalent survivors:
 | ------------------------------------ | -------- | -------- | --------- |
 | `builtins.ts`                        | 100.00 % | 252      | 0         |
 | `captured.ts`                        | 100.00 % | 96       | 0         |
-| `config.module-definition.ts`        | 100.00 % | 4        | 0         |
-| `config.module.ts`                   | 100.00 % | 93       | 0         |
-| `config.providers.ts`                | 100.00 % | 76       | 0         |
+| `config.module-definition.ts`        | 100.00 % | 6        | 0         |
+| `config.module.ts`                   | 100.00 % | 108      | 0         |
+| `config.providers.ts`                | 100.00 % | 81       | 0         |
 | `config.service.ts`                  | 100.00 % | 38       | 0         |
 | `constraint-message.ts`              | 100.00 % | 43       | 0         |
 | `deep-freeze.ts`                     | 100.00 % | 9        | 0         |
@@ -107,7 +107,7 @@ non-equivalent survivors:
 | `report-formatter.ts`                | 100.00 % | 35       | 0         |
 | `source-mapping.ts`                  | 100.00 % | 106      | 0         |
 | `testing/create-test-config.ts`      | 100.00 % | 112      | 0         |
-| `testing/placeholder-synthesizer.ts` | 100.00 % | 168      | 0         |
+| `testing/placeholder-synthesizer.ts` | 100.00 % | 177      | 0         |
 
 `define-env.ts` and `testing/config-testing.module.ts` produce only type-invalid
 mutants, so they carry no runtime mutant to score.

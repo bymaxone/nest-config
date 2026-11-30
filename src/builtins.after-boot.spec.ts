@@ -48,6 +48,78 @@ function sameBehaviour(owner: object, key: PropertyKey): unknown {
     : held
 }
 
+/**
+ * Builds the configuration with a rule on `app.name` that replaces `key` of `owner` with `value` while
+ * the validation runs, and puts the original descriptor back once it is built.
+ */
+function builtWithReplaced(owner: object, key: PropertyKey, value: unknown): { app: object } {
+  const original = getDescriptor(owner, key) as PropertyDescriptor
+  const hostile = defineEnv({
+    app: z.object({
+      name: z.string().refine(() => {
+        defineProp(owner, key, { ...original, value })
+        return true
+      })
+    })
+  })
+  try {
+    return createValidatedConfig({
+      schema: hostile,
+      source: { APP_NAME: 'the-secret-value' }
+    }) as never
+  } finally {
+    defineProp(owner, key, original)
+  }
+}
+
+/**
+ * Everything a boot with `run` leaves printable: the configuration as `JSON.stringify` and `util.inspect`
+ * show it, or, when the boot is refused, what was thrown.
+ */
+function printedBy(run: () => unknown): string {
+  try {
+    const config = run()
+    return `${JSON.stringify(config)}\n${inspect(config, { depth: 9 })}`
+  } catch (error) {
+    const caught = error as Error & { cause?: unknown }
+    return [
+      caught.message,
+      caught.stack,
+      inspect(caught, { depth: 9 }),
+      JSON.stringify(caught)
+    ].join('\n')
+  }
+}
+
+/**
+ * Builds a configuration whose `app.name` a transform turns into an object with a getter. The getter runs
+ * when the freeze reads the object's values, after the validation has returned, and replaces `key` of
+ * `owner` with `value`; the original descriptor is put back once the configuration is built.
+ */
+function frozenWithReplaced(
+  owner: object,
+  key: PropertyKey,
+  value: unknown
+): { app: { name: { inner: { deeper: object } } } } {
+  const original = getDescriptor(owner, key) as PropertyDescriptor
+  const hostile = defineEnv({
+    app: z.object({
+      name: z.string().transform(() => ({
+        get armed() {
+          defineProp(owner, key, { ...original, value })
+          return 1
+        },
+        inner: { deeper: { leaf: 1 } }
+      }))
+    })
+  })
+  try {
+    return createValidatedConfig({ schema: hostile, source: { APP_NAME: 'n' } }) as never
+  } finally {
+    defineProp(owner, key, original)
+  }
+}
+
 describe('the reads of the service and the serializer of the root, after the boot', () => {
   it('answer as they did when a built-in they use is replaced later', () => {
     const config = createValidatedConfig({ schema, source: {} })
@@ -92,17 +164,16 @@ describe('the symbol the redaction is installed under', () => {
       })
     })
     const original = getDescriptor(inspect, 'custom') as PropertyDescriptor
-    let config: object
+    let printed: string
     try {
-      config = createValidatedConfig({
-        schema: hostile,
-        source: { APP_SECRET: 'the-secret-value' }
-      })
+      printed = printedBy(() =>
+        createValidatedConfig({ schema: hostile, source: { APP_SECRET: 'the-secret-value' } })
+      )
     } finally {
       defineProp(inspect, 'custom', original)
     }
 
-    expect(inspect(config)).not.toContain('the-secret-value')
+    expect(printed).not.toContain('the-secret-value')
   })
 })
 
@@ -117,31 +188,174 @@ describe('the redaction of the configuration', () => {
       })
     })
     const original = getDescriptor(Object, 'defineProperty') as PropertyDescriptor
-    let config: object
+    let printed: string
     try {
-      config = createValidatedConfig({
-        schema: hostile,
-        source: { APP_SECRET: 'the-secret-value' }
-      })
+      printed = printedBy(() =>
+        createValidatedConfig({ schema: hostile, source: { APP_SECRET: 'the-secret-value' } })
+      )
     } finally {
       defineProp(Object, 'defineProperty', original)
     }
 
-    expect(JSON.stringify(config)).not.toContain('the-secret-value')
-    expect(inspect(config)).not.toContain('the-secret-value')
+    expect(printed).not.toContain('the-secret-value')
+  })
+
+  it.each([
+    ['Object.assign copying nothing', Object, 'assign', (target: unknown) => target],
+    [
+      'Object.create handing out an object that drops what is written to it',
+      Object,
+      'create',
+      () => ({ set value(_dropped: unknown) {} })
+    ]
+  ])('survives %s while the validation runs', (_label, owner, key, value) => {
+    expect(printedBy(() => builtWithReplaced(owner, key, value))).not.toContain('the-secret-value')
+  })
+})
+
+/**
+ * Runs a validation whose rule on `app.name` replaces `key` of `owner` with `value` and then fails with a
+ * message holding a bell character, puts the original descriptor back, and returns what was thrown.
+ */
+function refusedWithReplaced(owner: object, key: PropertyKey, value: unknown): unknown {
+  const original = getDescriptor(owner, key) as PropertyDescriptor
+  const hostile = defineEnv({
+    app: z.object({
+      name: z.string().refine(
+        () => {
+          defineProp(owner, key, { ...original, value })
+          return false
+        },
+        { message: 'bell\u0007' }
+      )
+    })
+  })
+  try {
+    createValidatedConfig({ schema: hostile, source: { APP_NAME: 'the-secret-value' } })
+  } catch (error) {
+    return error
+  } finally {
+    defineProp(owner, key, original)
+  }
+  return undefined
+}
+
+describe('the error a failed validation raises', () => {
+  const ruleIssue = {
+    path: 'app.name',
+    variable: 'APP_NAME',
+    code: ConfigErrorCode.INVALID,
+    message: 'bell\\u0007'
+  }
+  // Every control character but the line feed, which the report lays out its lines with.
+  const controlCharacter = /[^\P{Cc}\n]/u
+
+  /** Asserts the fields, the freeze and the escaping the error promises, whatever issue it carries. */
+  function expectSoundError(caught: unknown): BymaxConfigValidationError {
+    expect(caught).toBeInstanceOf(BymaxConfigValidationError)
+    const error = caught as BymaxConfigValidationError
+    expect(error.code).toBe(ConfigErrorCode.VALIDATION)
+    expect(error.name).toBe('BymaxConfigValidationError')
+    expect(error.issues.length).toBeGreaterThan(0)
+    expect(Object.isFrozen(error.issues)).toBe(true)
+    for (const issue of error.issues) {
+      expect(Object.isFrozen(issue)).toBe(true)
+      expect(issue.message).not.toMatch(controlCharacter)
+    }
+    expect(error.message).not.toMatch(controlCharacter)
+    expect(`${error.message}${JSON.stringify(error)}`).not.toContain('the-secret-value')
+    return error
+  }
+
+  it.each([
+    ['Number.prototype.toString', Number.prototype, 'toString', () => '\u001b[31m'],
+    ['String.prototype.codePointAt', String.prototype, 'codePointAt', () => 0x41],
+    ['String.fromCodePoint', String, 'fromCodePoint', () => '\u0007'],
+    ['RegExp.prototype.exec', RegExp.prototype, 'exec', () => null],
+    ['String.prototype.padStart', String.prototype, 'padStart', (text: string) => text],
+    ['Reflect.get', Reflect, 'get', () => 'replaced'],
+    ['Object.freeze', Object, 'freeze', (target: unknown) => target],
+    ['Object.setPrototypeOf', Object, 'setPrototypeOf', (target: unknown) => target]
+  ])(
+    'carries the rule issue escaped and frozen when %s is replaced while the validation runs',
+    (_label, owner, key, value) => {
+      const error = expectSoundError(refusedWithReplaced(owner, key, value))
+
+      expect(error.issues).toEqual([ruleIssue])
+      expect(error.message).toContain('bell\\u0007')
+    }
+  )
+
+  it('keeps its fields, freeze and escaping when Object.defineProperty is replaced while the validation runs', () => {
+    expectSoundError(refusedWithReplaced(Object, 'defineProperty', (target: unknown) => target))
+  })
+
+  // These are read live (a known limit): the refusal may come as a TypeError, but it is still raised, and
+  // none of its text, its stack or its cause carries a value of the source.
+  it.each([
+    ['Array.isArray answering false', Array, 'isArray', () => false],
+    ['Array.isArray answering true', Array, 'isArray', () => true],
+    ['Number.isInteger answering false', Number, 'isInteger', () => false],
+    ['Number.isInteger answering true', Number, 'isInteger', () => true],
+    ['Object.keys answering a planted name', Object, 'keys', () => ['planted']]
+  ])(
+    'still refuses, with no value of the source, when %s is replaced while the validation runs',
+    (_label, owner, key, value) => {
+      const caught = refusedWithReplaced(owner, key, value) as
+        (Error & { cause?: unknown }) | undefined
+
+      expect(caught).toBeInstanceOf(Error)
+      const text = [
+        caught?.message,
+        caught?.stack,
+        inspect(caught?.cause, { depth: 9 }),
+        inspect(caught, { depth: 9 }),
+        JSON.stringify(caught)
+      ]
+      expect(text.join('\n')).not.toContain('the-secret-value')
+    }
+  )
+})
+
+describe('the freezing of the configuration', () => {
+  const arrayIteratorPrototype = Object.getPrototypeOf([][Symbol.iterator]()) as object
+
+  it.each([
+    ['Object.isFrozen answering true', Object, 'isFrozen', () => true],
+    ['Object.freeze doing nothing', Object, 'freeze', (value: unknown) => value],
+    ['Object.values answering nothing', Object, 'values', () => []],
+    ['ArrayBuffer.isView answering true', ArrayBuffer, 'isView', () => true],
+    [
+      'the array iterator ending at once',
+      arrayIteratorPrototype,
+      'next',
+      () => ({ done: true, value: undefined })
+    ]
+  ])('survives %s while the freeze runs', (_label, owner, key, value) => {
+    const config = frozenWithReplaced(owner, key, value)
+
+    expect(Object.isFrozen(config.app.name.inner)).toBe(true)
+    expect(Object.isFrozen(config.app.name.inner.deeper)).toBe(true)
+    expect(() => {
+      ;(config.app.name.inner.deeper as { leaf: number }).leaf = 2
+    }).toThrow(TypeError)
   })
 })
 
 describe('the own-property read of a variable named __proto__', () => {
   it('survives Object.hasOwn being replaced while the source is read', () => {
-    const named = defineEnv({
-      app: z.object({ name: z.string().default('default-name').meta({ env: '__proto__' }) })
-    })
     const original = getDescriptor(Object, 'hasOwn') as PropertyDescriptor
+    const named = defineEnv({
+      app: z.object({
+        name: z.string().default('default-name').meta({ env: '__proto__' }),
+        restore: z.string().refine(() => defineProp(Object, 'hasOwn', original))
+      })
+    })
     const source = Object.defineProperty({}, '__proto__', { value: 'hidden' }) as Record<
       string,
       unknown
     >
+    Object.defineProperty(source, 'APP_RESTORE', { enumerable: true, value: 'x' })
     Object.defineProperty(source, 'TRIGGER', {
       enumerable: true,
       get: () => {

@@ -8,6 +8,13 @@
  * @layer Utility
  */
 
+// Taken when the module loads: the freeze runs after host code (a rule, a getter of the source) has
+// run, and a built-in that code replaced must not decide what is frozen.
+const freeze = Object.freeze
+const isFrozen = Object.isFrozen
+const valuesOf = Object.values
+const isView = ArrayBuffer.isView
+
 /**
  * Deep-freeze a value through every nested level at runtime.
  *
@@ -41,14 +48,16 @@ export function deepFreeze<T>(value: T): Readonly<T> {
   // `Object.isFrozen` answers true for null and every primitive, so only an object, an array or a function
   // that is neither frozen nor a view gets past this guard; a function is not an object by `typeof` and is
   // returned as it is.
-  if (typeof value !== 'object' || Object.isFrozen(value) || ArrayBuffer.isView(value)) {
+  if (typeof value !== 'object' || isFrozen(value) || isView(value)) {
     return value as Readonly<T>
   }
 
   // Freeze before recursing so a cycle hits the already-frozen guard above.
-  Object.freeze(value)
-  for (const nested of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(nested)
+  freeze(value)
+  // By index: a `for...of` would ask the array iterator, which host code can replace.
+  const nested = valuesOf(value as Record<string, unknown>)
+  for (let at = 0; at < nested.length; at += 1) {
+    deepFreeze(nested[at])
   }
 
   return value as Readonly<T>

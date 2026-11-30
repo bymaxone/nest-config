@@ -188,4 +188,26 @@ describe('deepFreeze', () => {
       false
     ])
   })
+
+  it('visits only the values the object holds, not an index planted on Array.prototype past them', () => {
+    /**
+     * Scenario: `Array.prototype[1]` holds an object, and an object with one value is frozen; the list of its
+     * values has length 1, so reading index 1 of that list would reach the planted object.
+     * Expectation: the object is frozen and the planted one is not, since the walk stops at the last value.
+     */
+    const planted = { untouched: true }
+    Object.defineProperty(Array.prototype, 1, {
+      value: planted,
+      configurable: true,
+      writable: true
+    })
+    let root: object
+    try {
+      root = deepFreeze({ only: 1 })
+    } finally {
+      Reflect.deleteProperty(Array.prototype, 1)
+    }
+
+    expect([Object.isFrozen(root), Object.isFrozen(planted)]).toEqual([true, false])
+  })
 })

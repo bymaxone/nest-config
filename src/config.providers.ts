@@ -166,9 +166,10 @@ export function assertBoolean(value: unknown, name: string, where: string): void
  * @param options - The resolved module options (schema, source, strict).
  * @returns The validated, deep-frozen configuration output.
  * @throws {BymaxConfigValidationError} When the source fails the schema, when reading an option
- * throws (with what was thrown as its non-enumerable `cause`), when freezing the validated result
- * throws, or when a built-in the library calls is found replaced before the validation or after it,
- * with the count and no name or value.
+ * throws (with what was thrown as its non-enumerable `cause`, unless what was thrown is already
+ * this error, which is rethrown as it is), when freezing the validated result throws, or when a
+ * built-in the library calls is found replaced before the validation or after it, with the count
+ * and no name or value.
  * @throws {TypeError} When `source` is present with the value `undefined` or `null`, which would
  * otherwise validate `process.env` in place of the source that failed to load, or when `strict` is set
  * and is not a boolean. `strict` is read once, so an accessor cannot pass this check and then answer

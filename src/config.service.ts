@@ -11,6 +11,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 
 import { assertBuiltinsIntact } from './builtins'
+import { append } from './captured'
 import { BYMAX_CONFIG } from './config.tokens'
 import { guarded } from './env-validator'
 import type { Path, PathValue } from './types'
@@ -108,7 +109,7 @@ export class ConfigService<TConfig> {
             (namespace === 'then' && descriptor.value === undefined))
         )
           continue
-        namespaces.push(namespace)
+        append(namespaces, namespace)
         const value = Reflect.get(root, namespace) as Record<string, unknown> | null
         // A namespace that is a function, a string or an array holds no leaves: the
         // own names of those are `name`, `length` and indices, which no schema declared.
@@ -141,7 +142,7 @@ export class ConfigService<TConfig> {
     // for the result's constructor, which a host may have replaced after bootstrap.
     const namespaces: string[] = []
     for (let at = 0; at < this.#namespaces.length; at += 1) {
-      namespaces[at] = this.#namespaces[at] as string
+      append(namespaces, this.#namespaces[at] as string)
     }
     return { service: 'ConfigService', namespaces }
   }

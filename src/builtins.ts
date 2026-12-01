@@ -11,6 +11,7 @@
 
 import nodeUtil, { types } from 'node:util'
 
+import { append } from './captured'
 import { runtimeRefusal } from './errors'
 
 /** One built-in the library calls: where it lives, what it is called, and what it was at load. */
@@ -57,14 +58,14 @@ function record(into: Baseline[], name: string, owner: object, key: PropertyKey)
   try {
     const original = getOwnPropertyDescriptor(owner, key)
     const getter = original === undefined ? undefined : fieldOf(original, 'get')
-    into[into.length] = {
+    append(into, {
       name,
       owner,
       key,
       original,
       resolved:
         getter === undefined ? undefined : apply(getter as () => unknown, owner, NO_ARGUMENTS)
-    }
+    })
   } catch {
     unrecorded += 1
   }

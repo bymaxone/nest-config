@@ -15,13 +15,13 @@ import { inspect } from 'node:util'
 import { Logger } from '@nestjs/common'
 import type { FactoryProvider } from '@nestjs/common'
 
-import { assertBuiltinsIntact, fieldOf } from './builtins'
+import { assertBuiltinsIntact } from './builtins'
 import { pin, tagged } from './captured'
 import type { BymaxConfigModuleOptions } from './config.options'
 import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from './config.tokens'
 import { deepFreeze } from './deep-freeze'
 import { guarded, toWithheldIssue, validateEnv, withCause } from './env-validator'
-import { ConfigErrorCode, isLibraryError, libraryError } from './errors'
+import { isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, hasOption, readOption } from './option-read'
@@ -59,8 +59,7 @@ const REDACTED_ROOT = '[BymaxConfig: values redacted]'
  * namespace printed or serialized directly shows its values. It is defined before the freeze, and
  * `assertNamespaces` keeps a namespace from taking the name `toJSON`. It also carries an own, non-enumerable
  * `then` of `undefined`, so that a `then` planted on `Object.prototype` is never found when a promise
- * resolves with the root. A callable or accessor own `then` that validation left on the root is refused; a
- * planted non-callable value can remain.
+ * resolves with the root.
  *
  * @param root - The validated output, not yet frozen.
  * @returns The same reference.
@@ -74,27 +73,9 @@ function redactRoot<T extends object>(root: T): T {
   )
   // Resolving a promise with the root reads its `then`, and the root inherits `Object.prototype`, so a
   // `then` planted there would answer for the configuration. An own `then` of `undefined` shadows it. An own
-  // `then` that validation left behind is kept only as a namespace of that name is: a data property that
-  // is not callable. A setter on `Object.prototype` that runs while the root is built can define a callable
-  // one, and a promise resolved with the root would call it.
-  const held = ownDescriptor(root, 'then')
-  if (held === undefined) defineProperty(root, 'then', pin(undefined))
-  else if (
-    // Own fields only: a `value`, `get` or `set` planted on `Object.prototype` is not the descriptor's.
-    typeof fieldOf(held, 'value') === 'function' ||
-    typeof fieldOf(held, 'get') === 'function' ||
-    typeof fieldOf(held, 'set') === 'function'
-  ) {
-    throw libraryError([
-      {
-        path: 'then',
-        variable: 'THEN',
-        code: ConfigErrorCode.INVALID,
-        message:
-          'the validated configuration holds a callable or accessor `then`, which a promise would call'
-      }
-    ])
-  }
+  // `then` the root already holds is a namespace of that name: the validation refuses a root whose own keys
+  // are not exactly the declared namespaces, each an object held as a data property.
+  if (ownDescriptor(root, 'then') === undefined) defineProperty(root, 'then', pin(undefined))
   return root
 }
 
@@ -213,7 +194,6 @@ export function createValidatedConfig<TShape extends EnvShape>(
   try {
     return deepFreeze(redactRoot(validated))
   } catch (thrown) {
-    if (isLibraryError(thrown)) throw thrown
     throw libraryError([toWithheldIssue('freezing the validated configuration', thrown)])
   }
 }

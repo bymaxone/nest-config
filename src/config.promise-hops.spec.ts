@@ -221,27 +221,35 @@ describe('the promises the module hands to its callers', () => {
   })
 
   /**
-   * A setter on `Object.prototype`, named after a namespace, that runs when validation assigns that namespace
-   * to the root, and defines `own` on the root in its place.
+   * A schema of one namespace whose leaf rule plants a setter on `Object.prototype`, named after the
+   * namespace, that removes itself when validation assigns the namespace to the root and defines `own`
+   * as the root's `then`. Planted inside the parse and gone before it returns, it reaches the checks the
+   * root is given after the parse.
    */
-  function plantSetter(name: string, own: PropertyDescriptor): () => void {
-    let planted = true
-    Object.defineProperty(Object.prototype, name, {
-      configurable: true,
-      set(this: object, value: unknown) {
-        Object.defineProperty(this, name, {
-          value,
-          writable: true,
-          enumerable: true,
-          configurable: true
-        })
-        if (planted) {
-          planted = false
+  function plantingSchema(name: string, own: PropertyDescriptor): ReturnType<typeof defineEnv> {
+    const plantSetter = (): void => {
+      Object.defineProperty(Object.prototype, name, {
+        configurable: true,
+        set(this: object, value: unknown) {
+          Reflect.deleteProperty(Object.prototype, name)
+          Object.defineProperty(this, name, {
+            value,
+            writable: true,
+            enumerable: true,
+            configurable: true
+          })
           Object.defineProperty(this, 'then', { ...own, configurable: true })
         }
-      }
+      })
+    }
+    return defineEnv({
+      [name]: z.object({
+        name: z.string().refine(() => {
+          plantSetter()
+          return true
+        })
+      })
     })
-    return () => Reflect.deleteProperty(Object.prototype, name)
   }
 
   /** The issues of the error a build throws, so a refusal is told from any other error of the same class. */
@@ -250,6 +258,9 @@ describe('the promises the module hands to its callers', () => {
       build()
     } catch (error) {
       return (error as BymaxConfigValidationError).issues
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'app')
+      Reflect.deleteProperty(Object.prototype, 'then')
     }
     return undefined
   }
@@ -259,42 +270,33 @@ describe('the promises the module hands to its callers', () => {
     ['an accessor own then', { get: (): undefined => undefined }],
     ['a setter-only own then', { set: (): void => undefined }]
   ])('refuses %s defined on the root while it is built', (_title, own) => {
-    const unplant = plantSetter('app', own)
-    try {
-      expect(issuesOf(() => createValidatedConfig({ schema, source: { APP_NAME: 'ok' } }))).toEqual(
-        [
-          {
-            path: 'then',
-            variable: 'THEN',
-            code: ConfigErrorCode.INVALID,
-            message:
-              'the validated configuration holds a callable or accessor `then`, which a promise would call'
-          }
-        ]
-      )
-    } finally {
-      unplant()
-    }
+    const planting = plantingSchema('app', own)
+
+    expect(
+      issuesOf(() => createValidatedConfig({ schema: planting, source: { APP_NAME: 'ok' } }))
+    ).toEqual([
+      {
+        path: '',
+        variable: '(runtime)',
+        code: ConfigErrorCode.INVALID,
+        message: 'the validated configuration was changed while zod built it, at 1 key: then'
+      }
+    ])
   })
 
   it('refuses a callable then swapped in for a namespace named then', () => {
-    const named = defineEnv({ then: z.object({ name: z.string() }) })
-    const unplant = plantSetter('then', { value: (): void => undefined, writable: true })
-    try {
-      expect(
-        issuesOf(() => createValidatedConfig({ schema: named, source: { THEN_NAME: 'ok' } }))
-      ).toEqual([
-        {
-          path: 'then',
-          variable: 'THEN',
-          code: ConfigErrorCode.INVALID,
-          message:
-            'the validated configuration holds a callable or accessor `then`, which a promise would call'
-        }
-      ])
-    } finally {
-      unplant()
-    }
+    const named = plantingSchema('then', { value: (): void => undefined, writable: true })
+
+    expect(
+      issuesOf(() => createValidatedConfig({ schema: named, source: { THEN_NAME: 'ok' } }))
+    ).toEqual([
+      {
+        path: '',
+        variable: '(runtime)',
+        code: ConfigErrorCode.INVALID,
+        message: 'the validated configuration was changed while zod built it, at 1 key: then'
+      }
+    ])
   })
 
   it('leaves a namespace named then as the namespace it is', () => {

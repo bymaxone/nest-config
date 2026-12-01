@@ -677,6 +677,18 @@ by Zod and not by the library. That is a limit, not a defence: code able to defi
 `Object.prototype` already runs with the process's authority, and the validated object is still frozen and
 redacted. Keep such code out of the process, or give the leaf a default.
 
+Zod builds the validated object by assigning into new objects and arrays, so a setter inherited from
+`Object.prototype` or `Array.prototype` runs on each write and can replace, drop or add a value. A validation
+is therefore refused when either prototype holds an accessor other than the engine's own `__proto__`. It checks
+when the validation starts, after the source is read and after the parse. The refusal names the accessors,
+and never a value. The validated root must also hold exactly the declared namespaces, each an object held as
+a data property with no accessor inside. An accessor is refused even when it never reaches the configuration:
+the `should` style of an assertion library, such as chai's `should()`, defines `Object.prototype.should` as a
+getter and setter, so every validation after it is refused, the testing helpers' included. Use the `expect` or
+`assert` style in a process that validates a configuration, or call `should()` after its last validation. What
+this does not catch is a setter that a rule plants while the parse runs and removes before it returns: the
+value it writes in place of a declared namespace or leaf is a data property like any other.
+
 ### Nothing is read from anywhere but the source you name
 
 `process.env` by default, or the injectable record you provide. No file, no network, no
@@ -1208,6 +1220,13 @@ the `onValidationError` hook.
    mapped and which issues are reported. The freeze and the
    redaction of the validated object, and the fields, freeze and escaping of
    the error, are not affected. See
+   [What a planted property can still reach](#what-a-planted-property-can-still-reach).
+7. **No defence against a setter a rule plants and removes inside the parse.**
+   A rule that defines a setter on `Object.prototype` while Zod builds the
+   validated object, and deletes it before the parse returns, can put a data
+   value of its own in place of a declared namespace or leaf. A setter present
+   at any of the three checks, an accessor left in the object, an undeclared
+   key and a missing namespace are refused. See
    [What a planted property can still reach](#what-a-planted-property-can-still-reach).
 
 ## 🤝 Contributing

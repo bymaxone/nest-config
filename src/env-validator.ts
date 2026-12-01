@@ -36,6 +36,7 @@ import { ConfigErrorCode, isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, readOption } from './option-read'
+import { assertNoPrototypeAccessors, rootAsBuilt } from './prototype-accessors'
 import {
   bindingsOf,
   findCoercedBooleanLeaves,
@@ -727,6 +728,7 @@ export function validateEnv<TShape extends EnvShape>(
   options?: EnvValidationOptions
 ): EnvOutput<TShape> {
   assertBuiltinsIntact()
+  assertNoPrototypeAccessors('at the start')
   // The schema is the host's too: a Proxy or a getter in it runs while its structure is read.
   const { bindings, namespaces, prefixes, overrides } = guarded('reading the schema', () => {
     // The shapes are read once, so the bindings, the prefixes and the refusals describe one schema.
@@ -745,6 +747,7 @@ export function validateEnv<TShape extends EnvShape>(
     }
   })
   const sourceMap = readSource(source, bindings)
+  assertNoPrototypeAccessors('after the source was read')
   // What the schema answers and what its issues hold are the host's code as well.
   return guarded('reading the schema', () => {
     const candidate = buildCandidate(namespaces, collectPresentLeaves(bindings, sourceMap))
@@ -758,8 +761,10 @@ export function validateEnv<TShape extends EnvShape>(
     } catch (thrown) {
       throw libraryError(concatenated([overrides, [toWithheldIssue('a rule', thrown)], unknown]))
     }
+    assertNoPrototypeAccessors('after the parse')
     if (result.success) {
-      if (unknown.length === 0 && overrides.length === 0) return result.data
+      if (unknown.length === 0 && overrides.length === 0)
+        return rootAsBuilt(result.data, namespaces)
       throw libraryError(concatenated([overrides, unknown]))
     }
     const issues = translateIssues(result.error.issues, bindings, prefixes, sourceMap)

@@ -15,6 +15,20 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Fixed
+
+- **A setter on `Object.prototype` or `Array.prototype` can no longer replace, drop or add a value in the validated configuration.** Zod builds its parsed output by assigning into new objects and arrays, so an inherited setter ran on each write: it could replace a namespace or a leaf, swallow it, leave an accessor in its place, or add an undeclared key such as `then`. A validation now refuses when either prototype holds an accessor other than the engine's own `__proto__`. It checks when it starts, after the source is read and after the parse. It also refuses a validated root that does not hold exactly the declared namespaces as objects, or that holds an accessor. The refusal gives the number of accessors or keys, then at most five names, and never a value.
+
+### Behaviour change
+
+- **A process with an accessor on `Object.prototype` or `Array.prototype` is refused at every validation**, even when nothing the accessor does reaches the configuration. The known case is the `should` style of an assertion library: chai's `should()` defines `Object.prototype.should` as a getter and setter, so a validation that runs after it is refused with `found at the start, 1 accessor: Object.prototype.should`. The testing helpers validate too. There is no option to allow it.
+
+#### Apply to a derived backend
+
+In a process that validates a configuration, including a test suite that uses the testing helpers, use the
+`expect` or `assert` style of the assertion library instead of `should`, or call `should()` only after the
+last validation in that process. No declaration changes.
+
 ## [1.3.0] - 2026-11-29
 
 ### Fixed

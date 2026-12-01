@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { createValidatedConfig } from './config.providers'
 import { ConfigService } from './config.service'
 import { defineEnv } from './define-env'
+import { BymaxConfigValidationError } from './errors'
 
 /** An accessor descriptor that names neither a getter nor a setter, built without a prototype. */
 const EMPTY_ACCESSOR: PropertyDescriptor = Object.assign(Object.create(null), {
@@ -50,33 +51,42 @@ describe('descriptor fields are read as own fields', () => {
     expect(service.toJSON().namespaces).toEqual(['then'])
   })
 
-  it('keeps an own then that is an accessor with neither a getter nor a setter when a value is planted', () => {
+  it('refuses a namespace left as an accessor with neither a getter nor a setter when a value is planted', () => {
     /**
-     * Scenario: a setter on Object.prototype runs while the root is built, defines an own accessor `then`
-     * with no getter and no setter, and plants a function `value` on Object.prototype afterwards.
-     * Expectation: the root is returned, as it is without the plant, because the accessor holds no
-     * callable of its own.
+     * Scenario: a rule plants a setter named `then` that removes itself, plants a function `value` on
+     * Object.prototype, and leaves the namespace `then` as an accessor with no getter and no setter.
+     * Expectation: the root is refused for `then`: an accessor with no function is still an accessor,
+     * and the planted `value` does not make it read as a data property.
      */
-    const schema = defineEnv({ app: z.object({ name: z.string() }) })
-    Reflect.defineProperty(Object.prototype, 'app', {
-      configurable: true,
-      set(this: object, value: unknown) {
-        Reflect.defineProperty(this, 'app', {
-          value,
-          writable: true,
-          enumerable: true,
-          configurable: true
+    const schema = defineEnv({
+      then: z.object({
+        name: z.string().refine(() => {
+          Reflect.defineProperty(Object.prototype, 'then', {
+            configurable: true,
+            set(this: object) {
+              Reflect.deleteProperty(Object.prototype, 'then')
+              Reflect.defineProperty(this, 'then', EMPTY_ACCESSOR)
+              plant('value', (): void => undefined)
+            }
+          })
+          return true
         })
-        Reflect.defineProperty(this, 'then', EMPTY_ACCESSOR)
-        plant('value', (): void => undefined)
-      }
+      })
     })
     try {
-      const root = createValidatedConfig({ schema, source: { APP_NAME: 'ok' } })
+      const thrown = (() => {
+        try {
+          createValidatedConfig({ schema, source: { THEN_NAME: 'ok' } })
+        } catch (error) {
+          return error as BymaxConfigValidationError
+        }
+        return undefined
+      })()
 
-      expect(root.app).toEqual({ name: 'ok' })
+      expect(thrown).toBeInstanceOf(BymaxConfigValidationError)
+      expect(thrown?.issues[0]?.message).toContain('was changed while zod built it, at 1 key: then')
     } finally {
-      Reflect.deleteProperty(Object.prototype, 'app')
+      Reflect.deleteProperty(Object.prototype, 'then')
       Reflect.deleteProperty(Object.prototype, 'value')
     }
   })

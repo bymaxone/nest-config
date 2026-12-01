@@ -680,7 +680,8 @@ redacted. Keep such code out of the process, or give the leaf a default.
 Zod builds the validated object by assigning into new objects and arrays, so a setter inherited from
 `Object.prototype` or `Array.prototype` runs on each write and can replace, drop or add a value. A validation
 is therefore refused when either prototype holds an accessor other than the engine's own `__proto__`. It checks
-when the validation starts, after the source is read and after the parse. The refusal names the accessors,
+when the validation starts, after the source is read, after the parse and, last, once the configuration is
+frozen, so that host code run by the freeze cannot leave one behind. The refusal names the accessors,
 and never a value. The validated root must also hold exactly the declared namespaces, each an object held as
 data, built on `Object.prototype` or on no prototype, with no accessor among its own keys. The configuration
 returned is a copy the library builds from one read of each namespace, so host code that runs after that read

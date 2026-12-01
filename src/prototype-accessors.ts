@@ -7,9 +7,9 @@
  * with the object being built as `this`: it can put its own value there, leave nothing, or leave an
  * accessor that a freeze keeps live. A validation is therefore refused when either prototype holds an
  * accessor the engine did not put there, or when Array.prototype no longer inherits directly from
- * Object.prototype, checked when it starts, after the source is read and after the parse; and the root
- * the parse returned is refused unless it holds exactly the declared namespaces as data properties, with
- * no accessor inside a namespace. What is returned is a copy the library builds from one read of each,
+ * Object.prototype, checked when it starts, after the source is read, after the parse and, last, once the
+ * configuration is frozen; and the root the parse returned is refused unless it holds exactly the declared
+ * namespaces as data properties, with no accessor inside a namespace. What is returned is a copy the library builds from one read of each,
  * so no host code can change it once it is checked. A refusal names the keys it found and never a value.
  */
 

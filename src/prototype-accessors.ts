@@ -35,7 +35,8 @@ const NATIVE_PROTO = getOwnPropertyDescriptor(OBJECT_PROTOTYPE, '__proto__')
 const MAX_NAMES = 5
 
 /** When an accessor check runs, as the refusal words it. */
-export type AccessorCheckpoint = 'at the start' | 'after the source was read' | 'after the parse'
+export type AccessorCheckpoint =
+  'at the start' | 'after the source was read' | 'after the parse' | 'after the freeze'
 
 /**
  * A property key as a person reads it, without calling anything the host can replace.

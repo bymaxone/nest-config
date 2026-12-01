@@ -25,6 +25,7 @@ import { isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, hasOption, readOption } from './option-read'
+import { assertNoPrototypeAccessors } from './prototype-accessors'
 import type { EnvOutput, EnvSchema, EnvShape } from './types'
 
 /** The stable event of the object message written when the validation fails. */
@@ -197,6 +198,10 @@ export function createValidatedConfig<TShape extends EnvShape>(
   } catch (thrown) {
     throw libraryError([toWithheldIssue('freezing the validated configuration', thrown)])
   }
+  // This scan ends the function and nothing runs after it. The freeze reads every leaf value, so a Proxy
+  // or a getter among them runs host code, and an accessor it leaves on a shared prototype would answer
+  // for the configuration.
+  assertNoPrototypeAccessors('after the freeze')
   return frozen
 }
 

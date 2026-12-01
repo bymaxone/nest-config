@@ -591,12 +591,10 @@ describe('an accessor planted on Array.prototype while the root is checked', () 
   })
 })
 
-const FROZEN = 'was changed while it was frozen'
-
 /** An accessor that answers with a fixed string, for a case that swaps a leaf after it was checked. */
 const swapped = { get: () => 'swapped', enumerable: true, configurable: true }
 
-describe('host code that runs while the root is checked or frozen', () => {
+describe('host code that runs while the root is checked', () => {
   it('refuses a callable `then` that a key listing defines on the root after the parse', () => {
     /**
      * Scenario: a rule plants a setter named `app` that removes itself and keeps the root; the key
@@ -638,11 +636,11 @@ describe('host code that runs while the root is checked or frozen', () => {
     expect(outcome.refused).toContain(`${CHANGED}, at 1 key: then`)
   })
 
-  it('refuses an accessor that a key listing leaves in a namespace already checked', () => {
+  it('returns the value checked when a key listing turns a namespace already checked into a getter', () => {
     /**
      * Scenario: the namespace `app` is checked before `tail`, whose key listing turns `app.name`
      * into a getter.
-     * Expectation: the validation is refused for the frozen root, naming `app.name`.
+     * Expectation: the configuration holds `app.name` as the data property that was checked.
      */
     let app: object | undefined
     const schema = defineEnv({
@@ -665,14 +663,17 @@ describe('host code that runs while the root is checked or frozen', () => {
       createValidatedConfig({ schema, source: { APP_NAME: 'service', TAIL_NAME: 'x' } })
     )
 
-    expect(outcome.refused).toContain(`${FROZEN}, at 1 key: app.name`)
+    expect(outcome.refused).toBeUndefined()
+    expect(
+      Object.getOwnPropertyDescriptor(Reflect.get(outcome.accepted as object, 'app'), 'name')
+    ).toEqual({ value: 'service', writable: false, enumerable: true, configurable: false })
   })
 
-  it('refuses an accessor that a freeze leaves in a namespace not yet frozen', () => {
+  it('returns the value checked when a freeze would turn a namespace not yet frozen into a getter', () => {
     /**
      * Scenario: the key listing of `tail` waits until its target can no longer be extended, which
-     * happens only while it is frozen, and then turns `last.name`, frozen after it, into a getter.
-     * Expectation: the validation is refused for the frozen root, naming `last.name`.
+     * happens only while it is frozen, and then turns `last.name` into a getter.
+     * Expectation: the configuration holds `last.name` as the data property that was checked.
      */
     let last: object | undefined
     const schema = defineEnv({
@@ -697,7 +698,10 @@ describe('host code that runs while the root is checked or frozen', () => {
       createValidatedConfig({ schema, source: { TAIL_NAME: 'x', LAST_NAME: 'service' } })
     )
 
-    expect(outcome.refused).toContain(`${FROZEN}, at 1 key: last.name`)
+    expect(outcome.refused).toBeUndefined()
+    expect(
+      Object.getOwnPropertyDescriptor(Reflect.get(outcome.accepted as object, 'last'), 'name')
+    ).toEqual({ value: 'service', writable: false, enumerable: true, configurable: false })
   })
 })
 

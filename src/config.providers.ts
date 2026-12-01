@@ -25,7 +25,6 @@ import { isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, hasOption, readOption } from './option-read'
-import { rootAsBuilt } from './prototype-accessors'
 import type { EnvOutput, EnvSchema, EnvShape } from './types'
 
 /** The stable event of the object message written when the validation fails. */
@@ -189,8 +188,6 @@ export function createValidatedConfig<TShape extends EnvShape>(
   const validated = validateEnv(read.schema, read.source ?? process.env, {
     strict: read.strict === true
   })
-  // The validation read the root's own keys last and found exactly the declared namespaces.
-  const namespaces = guarded('reading the validated configuration', () => keys(validated))
   // Rules and getters of the source run inside the validation, and Zod collects its issues with built-ins:
   // one replaced there and still replaced now may have dropped an issue, so the result is not trusted.
   assertBuiltinsIntact(true)
@@ -200,11 +197,7 @@ export function createValidatedConfig<TShape extends EnvShape>(
   } catch (thrown) {
     throw libraryError([toWithheldIssue('freezing the validated configuration', thrown)])
   }
-  // A namespace the host built runs code while its keys are listed, during the root check and during the
-  // freeze, and can reach a namespace already checked. Once frozen, nothing it holds can change.
-  return guarded('checking the frozen configuration', () =>
-    rootAsBuilt(frozen, namespaces, 'while it was frozen', [inspectCustom, 'toJSON', 'then'])
-  )
+  return frozen
 }
 
 /**

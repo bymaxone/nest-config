@@ -682,7 +682,9 @@ Zod builds the validated object by assigning into new objects and arrays, so a s
 is therefore refused when either prototype holds an accessor other than the engine's own `__proto__`. It checks
 when the validation starts, after the source is read and after the parse. The refusal names the accessors,
 and never a value. The validated root must also hold exactly the declared namespaces, each an object held as
-data with no accessor among its own keys. An accessor is refused even when it never reaches the configuration:
+data, built on `Object.prototype` or on no prototype, with no accessor among its own keys. The configuration
+returned is a copy the library builds from one read of each namespace, so host code that runs after that read
+cannot change what it holds. An accessor is refused even when it never reaches the configuration:
 the `should` style of an assertion library, such as chai's `should()`, defines `Object.prototype.should` as a
 getter and setter, so every validation after it is refused, the testing helpers' included. Use the `expect` or
 `assert` style in a process that validates a configuration, or call `should()` after its last validation. What

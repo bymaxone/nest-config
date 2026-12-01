@@ -31,13 +31,13 @@ const hasOwn = Object.hasOwn
 
 /**
  * One field of a descriptor, read only when the descriptor holds it itself: a descriptor is an ordinary
- * object, so a `get`, `set` or `value` planted on Object.prototype would otherwise be read from it.
+ * object, so a field planted on Object.prototype under its name would otherwise be read from it.
  *
  * @param descriptor - The descriptor to read.
  * @param field - Which field.
  * @returns The own field, or undefined when the descriptor has none.
  */
-export function fieldOf(descriptor: PropertyDescriptor, field: 'get' | 'set' | 'value'): unknown {
+export function fieldOf(descriptor: PropertyDescriptor, field: keyof PropertyDescriptor): unknown {
   return hasOwn(descriptor, field) ? descriptor[field] : undefined
 }
 

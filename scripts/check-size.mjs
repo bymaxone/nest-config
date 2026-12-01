@@ -28,9 +28,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // when the artifact shrinks.
 //
 // Calibration history (newest first):
-//   - The internal subpath measures 12.07 KiB brotli (12359 bytes): the engine below plus the refusal of an
-//     `Array.prototype` that no longer inherits directly from `Object.prototype`, and the second check of the
-//     root's namespaces once it is frozen. The budget, 12389 bytes (12.10 KiB), is that measurement plus 30 bytes.
+//   - The internal subpath measures 12.12 KiB brotli (12408 bytes): the engine below plus the refusal of an
+//     `Array.prototype` that no longer inherits directly from `Object.prototype`, and the copy of the validated
+//     root, read once per namespace, that the configuration is returned as. The budget, 12438 bytes
+//     (12.15 KiB), is that measurement plus 30 bytes.
 //   - The internal subpath measures 11.95 KiB brotli (12241 bytes): the engine below plus the refusal of an
 //     accessor on `Object.prototype` or `Array.prototype` at three points of a validation, and the check that the
 //     validated root holds exactly the declared namespaces as data, with the accessors it names. The budget,
@@ -124,7 +125,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //     real public API lands and the built artifact stabilizes.
 const BUDGETS = [
   { name: 'root (schema, module, service)', path: 'dist/index.mjs', brotli: 5.25 * 1024 },
-  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 12389 },
+  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 12438 },
   { name: 'testing (test doubles)', path: 'dist/testing/index.mjs', brotli: 7 * 1024 }
 ]
 

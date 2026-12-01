@@ -36,7 +36,7 @@ import { ConfigErrorCode, isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, readOption } from './option-read'
-import { assertNoPrototypeAccessors, rootAsBuilt } from './prototype-accessors'
+import { assertNoPrototypeAccessors, copyOfRoot } from './prototype-accessors'
 import {
   bindingsOf,
   findCoercedBooleanLeaves,
@@ -763,8 +763,7 @@ export function validateEnv<TShape extends EnvShape>(
     }
     assertNoPrototypeAccessors('after the parse')
     if (result.success) {
-      if (unknown.length === 0 && overrides.length === 0)
-        return rootAsBuilt(result.data, namespaces, 'while zod built it')
+      if (unknown.length === 0 && overrides.length === 0) return copyOfRoot(result.data, namespaces)
       throw libraryError(concatenated([overrides, unknown]))
     }
     const issues = translateIssues(result.error.issues, bindings, prefixes, sourceMap)

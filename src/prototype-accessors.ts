@@ -9,8 +9,8 @@
  * accessor the engine did not put there, or when Array.prototype no longer inherits directly from
  * Object.prototype, checked when it starts, after the source is read and after the parse; and the root
  * the parse returned is refused unless it holds exactly the declared namespaces as data properties, with
- * no accessor inside a namespace, checked once more after the freeze. A refusal names the keys it found
- * and never a value.
+ * no accessor inside a namespace. What is returned is a copy the library builds from one read of each,
+ * so no host code can change it once it is checked. A refusal names the keys it found and never a value.
  */
 
 import { fieldOf } from './builtins'
@@ -20,6 +20,8 @@ import { ConfigErrorCode, libraryError } from './errors'
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor
 const ownKeys = Reflect.ownKeys
 const getPrototypeOf = Reflect.getPrototypeOf
+const createObject = Object.create
+const defineProperty = Object.defineProperty
 const apply = Reflect.apply
 const hasOwn = Object.hasOwn
 const symbolToString = Symbol.prototype.toString
@@ -34,9 +36,6 @@ const MAX_NAMES = 5
 
 /** When an accessor check runs, as the refusal words it. */
 export type AccessorCheckpoint = 'at the start' | 'after the source was read' | 'after the parse'
-
-/** When the root check runs, as the refusal words it. */
-export type RootCheckpoint = 'while zod built it' | 'while it was frozen'
 
 /**
  * A property key as a person reads it, without calling anything the host can replace.
@@ -154,62 +153,97 @@ function holds(list: readonly PropertyKey[], key: PropertyKey): boolean {
 }
 
 /**
- * Add each accessor a namespace object holds to a list of paths.
+ * A data descriptor with the fields of one read, on a null prototype, so that nothing planted on
+ * `Object.prototype` supplies a field the read did not have.
+ *
+ * @param descriptor - A data descriptor as read.
+ * @returns The same fields, held as own properties of a prototype-less record.
+ */
+function dataField(descriptor: PropertyDescriptor): PropertyDescriptor {
+  const field = createObject(null) as PropertyDescriptor
+  field.value = fieldOf(descriptor, 'value')
+  field.writable = fieldOf(descriptor, 'writable') === true
+  field.enumerable = fieldOf(descriptor, 'enumerable') === true
+  field.configurable = fieldOf(descriptor, 'configurable') === true
+  return field
+}
+
+/**
+ * Copy a namespace object into one the library builds: the same prototype, `Object.prototype` or
+ * none, and each own property as data, read once. An accessor among its own keys is not copied and is
+ * added to the list of paths.
  *
  * @param into - The paths found so far.
  * @param namespace - The namespace's key in the root.
  * @param value - What the root holds under it.
+ * @param prototype - Its prototype, as read once.
+ * @returns The copy.
  */
-function collectNamespaceAccessors(into: string[], namespace: string, value: object): void {
+function copyOfNamespace(
+  into: string[],
+  namespace: string,
+  value: object,
+  prototype: object | null
+): object {
+  const copy = createObject(prototype) as object
   const keys = ownKeys(value)
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at] as PropertyKey
-    if (isAccessor(getOwnPropertyDescriptor(value, key))) {
-      append(into, `${namespace}.${keyText(key)}`)
-    }
+    const descriptor = getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined) continue
+    if (isAccessor(descriptor)) append(into, `${namespace}.${keyText(key)}`)
+    else defineProperty(copy, key, dataField(descriptor))
   }
+  return copy
 }
 
 /**
- * Refuse a validated root that does not hold exactly the declared namespaces as data properties that
- * are objects, or whose namespace objects hold an accessor. The namespaces are read first: a namespace
- * the host built can run code while its keys are listed, so the root's own keys, which only an ordinary
- * object holds, are read last and nothing runs after them.
+ * Copy the validated root into one the library builds, or refuse it. The copy holds each declared
+ * namespace, read once from the root as a data property that is an object, and copied in turn; an
+ * accessor, a value that is not an object, an object whose prototype is neither `Object.prototype` nor
+ * none, since a copy would lose the internal state of a `Map` or of a class instance, or a missing
+ * namespace is refused, as is any accessor among a namespace's own keys and any key of the root that is
+ * not a declared namespace. Host code that runs
+ * while a namespace is read can change what the root holds, but not the copy, which no host code has a
+ * reference to; the root's own keys are read last, so what a namespace's key listing adds is seen.
  *
  * @typeParam TRoot - The type of the root.
- * @param root - What the parse returned, or the same root once frozen.
+ * @param root - What the parse returned.
  * @param namespaces - The declared namespace keys.
- * @param when - Which check is running, so the refusal says when the root was changed.
- * @param added - Keys the library itself defined on the root after the parse.
- * @returns The root, unchanged.
+ * @returns The copy: an ordinary object holding a copy of each declared namespace, in declared order.
  * @throws {BymaxConfigValidationError} Naming the keys that differ, and no value.
  */
-export function rootAsBuilt<TRoot extends object>(
+export function copyOfRoot<TRoot extends object>(
   root: TRoot,
-  namespaces: readonly string[],
-  when: RootCheckpoint,
-  added: readonly PropertyKey[] = []
+  namespaces: readonly string[]
 ): TRoot {
   const wrong: string[] = []
+  const copy = createObject(OBJECT_PROTOTYPE) as TRoot
   for (let at = 0; at < namespaces.length; at += 1) {
     const namespace = namespaces[at] as string
     const descriptor = getOwnPropertyDescriptor(root, namespace)
-    if (descriptor === undefined) {
+    const value = descriptor === undefined ? undefined : fieldOf(descriptor, 'value')
+    const prototype =
+      typeof value === 'object' && value !== null ? getPrototypeOf(value) : undefined
+    if (
+      descriptor === undefined ||
+      isAccessor(descriptor) ||
+      (prototype !== OBJECT_PROTOTYPE && prototype !== null)
+    ) {
       append(wrong, namespace)
       continue
     }
-    if (isAccessor(descriptor)) continue
-    const value = fieldOf(descriptor, 'value')
-    if (typeof value === 'object' && value !== null)
-      collectNamespaceAccessors(wrong, namespace, value)
-    else append(wrong, namespace)
+    const field = dataField(descriptor)
+    field.value = copyOfNamespace(wrong, namespace, value as object, prototype)
+    defineProperty(copy, namespace, field)
   }
   const keys = ownKeys(root)
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at] as PropertyKey
-    const declared = holds(namespaces, key) || holds(added, key)
-    if (!declared || isAccessor(getOwnPropertyDescriptor(root, key))) append(wrong, keyText(key))
+    if (!holds(namespaces, key)) append(wrong, keyText(key))
   }
-  if (wrong.length === 0) return root
-  return refuse(`the validated configuration was changed ${when}, at ` + listed(wrong, 'key'))
+  if (wrong.length === 0) return copy
+  return refuse(
+    'the validated configuration was changed while zod built it, at ' + listed(wrong, 'key')
+  )
 }

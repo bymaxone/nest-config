@@ -287,6 +287,29 @@ describe('an accessor on a shared prototype when the validation starts', () => {
     expect(outcome.refused).not.toContain('p6')
   })
 
+  it('refuses an index accessor on Array.prototype that drops the names the refusal lists', () => {
+    /**
+     * Scenario: before the call, Array.prototype holds an accessor for index `0` whose setter keeps
+     * every write except one naming a prototype, so the list of accessors found would stay empty.
+     * Expectation: the validation is refused at the start, naming `Array.prototype.0`.
+     */
+    planted.push([Array.prototype, '0'])
+    Object.defineProperty(Array.prototype, '0', {
+      configurable: true,
+      get: () => undefined,
+      set(this: object, value: unknown) {
+        if (typeof value === 'string' && value.includes('prototype.')) return
+        defining('0', value)(this)
+      }
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema: appName, source: { APP_NAME: 'service' } })
+    )
+
+    expect(outcome.refused).toContain(`${AT_START}, 1 accessor: Array.prototype.0`)
+  })
+
   it('refuses an accessor present at the start that a getter of the source removes', () => {
     /**
      * Scenario: Object.prototype holds a getter when the call starts, and the source getter deletes it,
@@ -470,5 +493,100 @@ describe('a setter planted by a rule while the parse runs', () => {
     )
 
     expect(outcome.refused).toContain(CHANGED)
+  })
+})
+
+/**
+ * A namespace value whose key listing plants an index accessor on Array.prototype that keeps every
+ * write except a string naming a namespace, runs `onList`, and reports `leaves` as accessors.
+ */
+function droppingNamespace(
+  leaves: string[],
+  onList: () => void = () => undefined
+): { name: string } {
+  return new Proxy(
+    { name: 'service' },
+    {
+      ownKeys: () => {
+        planted.push([Array.prototype, '0'])
+        Object.defineProperty(Array.prototype, '0', {
+          configurable: true,
+          get: () => undefined,
+          set(this: object, value: unknown) {
+            if (typeof value === 'string' && /^(app|tail)\b/.test(value)) return
+            defining('0', value)(this)
+          }
+        })
+        onList()
+        return leaves
+      },
+      getOwnPropertyDescriptor: () => ({ get: () => 'ok', enumerable: true, configurable: true })
+    }
+  )
+}
+
+describe('an accessor planted on Array.prototype while the root is checked', () => {
+  it('names an accessor leaf of a namespace whose key listing planted it', () => {
+    /**
+     * Scenario: an overwrite turns the namespace into an object whose key listing, read only by the
+     * root check, plants an index accessor that drops each name the check records, and which reports
+     * its one leaf `leaf` as a getter.
+     * Expectation: the validation is refused for the root, naming `app.leaf`.
+     */
+    const schema = defineEnv({
+      app: z.object({ name: z.string() }).overwrite(() => droppingNamespace(['leaf']))
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { APP_NAME: 'service' } })
+    )
+
+    expect(outcome.refused).toContain(`${CHANGED}, at 1 key: app.leaf`)
+  })
+
+  it('names a later namespace that is not an object once an earlier one planted the accessor', () => {
+    /**
+     * Scenario: the namespace `app` is checked first and its key listing plants the dropping index
+     * accessor; the namespace `tail` is turned into the number 5 by its overwrite.
+     * Expectation: the validation is refused for the root, naming `tail`.
+     */
+    const schema = defineEnv({
+      app: z.object({ name: z.string() }).overwrite(() => droppingNamespace([])),
+      tail: z.object({ name: z.string() }).overwrite((): { name: string } => JSON.parse('5'))
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { APP_NAME: 'service', TAIL_NAME: 'x' } })
+    )
+
+    expect(outcome.refused).toContain(`${CHANGED}, at 1 key: tail`)
+  })
+
+  it('names a later namespace that an earlier one removed from the root after the parse', () => {
+    /**
+     * Scenario: a rule plants a setter named `app` that removes itself and writes, as `app`, an object
+     * whose key listing plants the dropping index accessor and deletes `tail` from the root.
+     * Expectation: the validation is refused for the root, naming `tail`.
+     */
+    const schema = defineEnv({
+      app: z.object({
+        name: z.string().refine(() => {
+          plantSetter(Object.prototype, 'app', (root) => {
+            defining(
+              'app',
+              droppingNamespace([], () => Reflect.deleteProperty(root, 'tail'))
+            )(root)
+          })
+          return true
+        })
+      }),
+      tail: z.object({ name: z.string() })
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { APP_NAME: 'service', TAIL_NAME: 'x' } })
+    )
+
+    expect(outcome.refused).toContain(`${CHANGED}, at 1 key: tail`)
   })
 })

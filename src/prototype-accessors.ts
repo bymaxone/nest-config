@@ -13,6 +13,7 @@
  */
 
 import { fieldOf } from './builtins'
+import { append } from './captured'
 import { ConfigErrorCode, libraryError } from './errors'
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor
@@ -82,7 +83,7 @@ function collectAccessors(into: string[], owner: object, label: string): void {
     const descriptor = getOwnPropertyDescriptor(owner, key)
     if (descriptor === undefined || !isAccessor(descriptor)) continue
     if (owner === OBJECT_PROTOTYPE && key === '__proto__' && isNativeProto(descriptor)) continue
-    into[into.length] = `${label}.${keyText(key)}`
+    append(into, `${label}.${keyText(key)}`)
   }
 }
 
@@ -153,7 +154,7 @@ function collectNamespaceAccessors(into: string[], namespace: string, value: obj
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at] as PropertyKey
     if (isAccessor(getOwnPropertyDescriptor(value, key))) {
-      into[into.length] = `${namespace}.${keyText(key)}`
+      append(into, `${namespace}.${keyText(key)}`)
     }
   }
 }
@@ -177,21 +178,21 @@ export function rootAsBuilt<TRoot extends object>(
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at] as PropertyKey
     if (!holds(namespaces, key) || isAccessor(getOwnPropertyDescriptor(root, key))) {
-      wrong[wrong.length] = keyText(key)
+      append(wrong, keyText(key))
     }
   }
   for (let at = 0; at < namespaces.length; at += 1) {
     const namespace = namespaces[at] as string
     const descriptor = getOwnPropertyDescriptor(root, namespace)
     if (descriptor === undefined) {
-      wrong[wrong.length] = namespace
+      append(wrong, namespace)
       continue
     }
     if (isAccessor(descriptor)) continue
     const value = fieldOf(descriptor, 'value')
     if (typeof value === 'object' && value !== null)
       collectNamespaceAccessors(wrong, namespace, value)
-    else wrong[wrong.length] = namespace
+    else append(wrong, namespace)
   }
   if (wrong.length === 0) return root
   return refuse(

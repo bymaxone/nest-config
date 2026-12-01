@@ -90,7 +90,7 @@ never settles (a native `await` behaves the same way), and a throwing
 `Promise.prototype` in the same turn, Nest's own awaits are hijacked as well, and a promise of Nest's own that
 the hijack answers for can swallow the rejection of the factory promise, so a compile can succeed without the configuration. A setter that
 a rule plants on `Object.prototype` while zod builds the root, and removes before the parse returns, can
-still replace a declared namespace or leaf with a data value of its own. A built-in that a rule
+still replace a declared namespace with an object of its own, or a leaf with a data value. A built-in that a rule
 or a getter of the source replaces while a validation runs can change which issues are reported, or turn
 the refusal into a `TypeError`; the freeze, the redaction and the error's fields and escaping use what was
 taken at load. One still replaced when the validation returns refuses the boot, but a rule is host code

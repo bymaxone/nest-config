@@ -197,6 +197,26 @@ describe('what the configuration returned is made of', () => {
     expect(outcome.refused).toBe(`${CHANGED}, at 2 keys: app, tail`)
   })
 
+  it('leaves out a key a namespace lists but does not hold', () => {
+    /**
+     * Scenario: the namespace `app` is a Proxy whose key listing names `phantom`, which it holds no
+     * property for.
+     * Expectation: the configuration holds `app` with its declared leaf and nothing else.
+     */
+    const schema = defineEnv({
+      app: z
+        .object({ name: z.string() })
+        .overwrite(
+          (value) =>
+            new Proxy(value, { ownKeys: (target) => [...Reflect.ownKeys(target), 'phantom'] })
+        )
+    })
+
+    const config = createValidatedConfig({ schema, source: { APP_NAME: 'ok' } })
+
+    expect(Reflect.ownKeys(Reflect.get(config, 'app'))).toEqual(['name'])
+  })
+
   it('returns a namespace built on no prototype as a copy built on none', () => {
     /**
      * Scenario: the namespace `app` is turned into an object with no prototype.

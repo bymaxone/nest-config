@@ -6,10 +6,11 @@
  * that `Object.prototype` or `Array.prototype` holds under a name zod writes runs instead of the write,
  * with the object being built as `this`: it can put its own value there, leave nothing, or leave an
  * accessor that a freeze keeps live. A validation is therefore refused when either prototype holds an
- * accessor the engine did not put there, checked when it starts, after the source is read and after the
- * parse; and the root the parse returned is refused unless it holds exactly the declared namespaces as
- * data properties, with no accessor inside a namespace. A refusal names the keys it found and never a
- * value.
+ * accessor the engine did not put there, or when Array.prototype no longer inherits directly from
+ * Object.prototype, checked when it starts, after the source is read and after the parse; and the root
+ * the parse returned is refused unless it holds exactly the declared namespaces as data properties, with
+ * no accessor inside a namespace, checked once more after the freeze. A refusal names the keys it found
+ * and never a value.
  */
 
 import { fieldOf } from './builtins'
@@ -18,6 +19,7 @@ import { ConfigErrorCode, libraryError } from './errors'
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor
 const ownKeys = Reflect.ownKeys
+const getPrototypeOf = Reflect.getPrototypeOf
 const apply = Reflect.apply
 const hasOwn = Object.hasOwn
 const symbolToString = Symbol.prototype.toString
@@ -32,6 +34,9 @@ const MAX_NAMES = 5
 
 /** When an accessor check runs, as the refusal words it. */
 export type AccessorCheckpoint = 'at the start' | 'after the source was read' | 'after the parse'
+
+/** When the root check runs, as the refusal words it. */
+export type RootCheckpoint = 'while zod built it' | 'while it was frozen'
 
 /**
  * A property key as a person reads it, without calling anything the host can replace.
@@ -114,7 +119,9 @@ function refuse(message: string): never {
 }
 
 /**
- * Refuse when `Object.prototype` or `Array.prototype` holds an accessor the engine did not put there.
+ * Refuse when `Object.prototype` or `Array.prototype` holds an accessor the engine did not put there,
+ * or when a prototype stands between them: an array zod builds with holes would read and write
+ * through it.
  *
  * @param when - Which checkpoint is running, so the refusal says when the accessor was found.
  * @throws {BymaxConfigValidationError} Naming the accessors found, and no value.
@@ -123,11 +130,15 @@ export function assertNoPrototypeAccessors(when: AccessorCheckpoint): void {
   const found: string[] = []
   collectAccessors(found, OBJECT_PROTOTYPE, 'Object.prototype')
   collectAccessors(found, ARRAY_PROTOTYPE, 'Array.prototype')
-  if (found.length === 0) return
-  refuse(
-    `an accessor on a shared prototype can replace a value the validation writes; found ${when}, ` +
-      listed(found, 'accessor')
-  )
+  if (found.length > 0) {
+    refuse(
+      `an accessor on a shared prototype can replace a value the validation writes; found ${when}, ` +
+        listed(found, 'accessor')
+    )
+  }
+  if (getPrototypeOf(ARRAY_PROTOTYPE) !== OBJECT_PROTOTYPE) {
+    refuse(`Array.prototype does not inherit from Object.prototype; found ${when}`)
+  }
 }
 
 /**
@@ -137,7 +148,7 @@ export function assertNoPrototypeAccessors(when: AccessorCheckpoint): void {
  * @param key - The key.
  * @returns True when the list holds it.
  */
-function holds(list: readonly string[], key: PropertyKey): boolean {
+function holds(list: readonly PropertyKey[], key: PropertyKey): boolean {
   for (let at = 0; at < list.length; at += 1) if (list[at] === key) return true
   return false
 }
@@ -161,26 +172,25 @@ function collectNamespaceAccessors(into: string[], namespace: string, value: obj
 
 /**
  * Refuse a validated root that does not hold exactly the declared namespaces as data properties that
- * are objects, or whose namespace objects hold an accessor.
+ * are objects, or whose namespace objects hold an accessor. The namespaces are read first: a namespace
+ * the host built can run code while its keys are listed, so the root's own keys, which only an ordinary
+ * object holds, are read last and nothing runs after them.
  *
  * @typeParam TRoot - The type of the root.
- * @param root - What the parse returned.
+ * @param root - What the parse returned, or the same root once frozen.
  * @param namespaces - The declared namespace keys.
+ * @param when - Which check is running, so the refusal says when the root was changed.
+ * @param added - Keys the library itself defined on the root after the parse.
  * @returns The root, unchanged.
  * @throws {BymaxConfigValidationError} Naming the keys that differ, and no value.
  */
 export function rootAsBuilt<TRoot extends object>(
   root: TRoot,
-  namespaces: readonly string[]
+  namespaces: readonly string[],
+  when: RootCheckpoint,
+  added: readonly PropertyKey[] = []
 ): TRoot {
   const wrong: string[] = []
-  const keys = ownKeys(root)
-  for (let at = 0; at < keys.length; at += 1) {
-    const key = keys[at] as PropertyKey
-    if (!holds(namespaces, key) || isAccessor(getOwnPropertyDescriptor(root, key))) {
-      append(wrong, keyText(key))
-    }
-  }
   for (let at = 0; at < namespaces.length; at += 1) {
     const namespace = namespaces[at] as string
     const descriptor = getOwnPropertyDescriptor(root, namespace)
@@ -194,8 +204,12 @@ export function rootAsBuilt<TRoot extends object>(
       collectNamespaceAccessors(wrong, namespace, value)
     else append(wrong, namespace)
   }
+  const keys = ownKeys(root)
+  for (let at = 0; at < keys.length; at += 1) {
+    const key = keys[at] as PropertyKey
+    const declared = holds(namespaces, key) || holds(added, key)
+    if (!declared || isAccessor(getOwnPropertyDescriptor(root, key))) append(wrong, keyText(key))
+  }
   if (wrong.length === 0) return root
-  return refuse(
-    'the validated configuration was changed while zod built it, at ' + listed(wrong, 'key')
-  )
+  return refuse(`the validated configuration was changed ${when}, at ` + listed(wrong, 'key'))
 }

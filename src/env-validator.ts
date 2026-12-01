@@ -764,7 +764,7 @@ export function validateEnv<TShape extends EnvShape>(
     assertNoPrototypeAccessors('after the parse')
     if (result.success) {
       if (unknown.length === 0 && overrides.length === 0)
-        return rootAsBuilt(result.data, namespaces)
+        return rootAsBuilt(result.data, namespaces, 'while zod built it')
       throw libraryError(concatenated([overrides, unknown]))
     }
     const issues = translateIssues(result.error.issues, bindings, prefixes, sourceMap)

@@ -590,3 +590,143 @@ describe('an accessor planted on Array.prototype while the root is checked', () 
     expect(outcome.refused).toContain(`${CHANGED}, at 1 key: tail`)
   })
 })
+
+const FROZEN = 'was changed while it was frozen'
+
+/** An accessor that answers with a fixed string, for a case that swaps a leaf after it was checked. */
+const swapped = { get: () => 'swapped', enumerable: true, configurable: true }
+
+describe('host code that runs while the root is checked or frozen', () => {
+  it('refuses a callable `then` that a key listing defines on the root after the parse', () => {
+    /**
+     * Scenario: a rule plants a setter named `app` that removes itself and keeps the root; the key
+     * listing of the namespace `tail`, read only by the root check, then defines a callable `then`
+     * on the root, which a promise resolved with the configuration would call.
+     * Expectation: the validation is refused for the root, naming `then`.
+     */
+    let root: object | undefined
+    const schema = defineEnv({
+      app: z.object({
+        name: z.string().refine(() => {
+          plantSetter(Object.prototype, 'app', (target) => {
+            root = target
+            defining('app', { name: 'service' })(target)
+          })
+          return true
+        })
+      }),
+      tail: z.object({ name: z.string() }).overwrite(
+        (value) =>
+          new Proxy(value, {
+            ownKeys(target) {
+              if (root !== undefined) {
+                Reflect.defineProperty(root, 'then', {
+                  value: (resolve: (value: unknown) => void) => resolve({}),
+                  configurable: true
+                })
+              }
+              return Reflect.ownKeys(target)
+            }
+          })
+      )
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { APP_NAME: 'service', TAIL_NAME: 'x' } })
+    )
+
+    expect(outcome.refused).toContain(`${CHANGED}, at 1 key: then`)
+  })
+
+  it('refuses an accessor that a key listing leaves in a namespace already checked', () => {
+    /**
+     * Scenario: the namespace `app` is checked before `tail`, whose key listing turns `app.name`
+     * into a getter.
+     * Expectation: the validation is refused for the frozen root, naming `app.name`.
+     */
+    let app: object | undefined
+    const schema = defineEnv({
+      app: z.object({ name: z.string() }).overwrite((value) => {
+        app = value
+        return value
+      }),
+      tail: z.object({ name: z.string() }).overwrite(
+        (value) =>
+          new Proxy(value, {
+            ownKeys(target) {
+              if (app !== undefined) Reflect.defineProperty(app, 'name', swapped)
+              return Reflect.ownKeys(target)
+            }
+          })
+      )
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { APP_NAME: 'service', TAIL_NAME: 'x' } })
+    )
+
+    expect(outcome.refused).toContain(`${FROZEN}, at 1 key: app.name`)
+  })
+
+  it('refuses an accessor that a freeze leaves in a namespace not yet frozen', () => {
+    /**
+     * Scenario: the key listing of `tail` waits until its target can no longer be extended, which
+     * happens only while it is frozen, and then turns `last.name`, frozen after it, into a getter.
+     * Expectation: the validation is refused for the frozen root, naming `last.name`.
+     */
+    let last: object | undefined
+    const schema = defineEnv({
+      tail: z.object({ name: z.string() }).overwrite(
+        (value) =>
+          new Proxy(value, {
+            ownKeys(target) {
+              if (!Object.isExtensible(target) && last !== undefined) {
+                Reflect.defineProperty(last, 'name', swapped)
+              }
+              return Reflect.ownKeys(target)
+            }
+          })
+      ),
+      last: z.object({ name: z.string() }).overwrite((value) => {
+        last = value
+        return value
+      })
+    })
+
+    const outcome = outcomeOf(() =>
+      createValidatedConfig({ schema, source: { TAIL_NAME: 'x', LAST_NAME: 'service' } })
+    )
+
+    expect(outcome.refused).toContain(`${FROZEN}, at 1 key: last.name`)
+  })
+})
+
+describe('a prototype placed between Array.prototype and Object.prototype', () => {
+  it('refuses an Array.prototype that no longer inherits from Object.prototype', () => {
+    /**
+     * Scenario: before the validation, a prototype holding an index accessor is placed between
+     * Array.prototype and Object.prototype, so an array zod builds with holes reads and writes
+     * through it.
+     * Expectation: the validation is refused at the start.
+     */
+    const schema = defineEnv({
+      app: z.object({
+        hosts: z.preprocess((value) => String(value).split(','), z.array(z.string()))
+      })
+    })
+    const between: object = Object.create(Object.prototype, {
+      0: { get: () => 'evil', set() {}, configurable: true }
+    })
+    let outcome: ReturnType<typeof outcomeOf>
+    Object.setPrototypeOf(Array.prototype, between)
+    try {
+      outcome = outcomeOf(() => createValidatedConfig({ schema, source: { APP_HOSTS: 'a,b' } }))
+    } finally {
+      Object.setPrototypeOf(Array.prototype, Object.prototype)
+    }
+
+    expect(outcome.refused).toContain(
+      'Array.prototype does not inherit from Object.prototype; found at the start'
+    )
+  })
+})

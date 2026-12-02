@@ -45,6 +45,7 @@ export type AccessorCheckpoint =
  * @returns The key as text.
  */
 function keyText(key: PropertyKey): string {
+  // Stryker disable next-line ArrayDeclaration: Symbol.prototype.toString declares no parameters (length 0), so an extra argument changes nothing; checked by calling it with and without one in node
   return typeof key === 'symbol' ? apply(symbolToString, key, []) : `${key}`
 }
 

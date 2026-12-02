@@ -49,15 +49,15 @@ function keyText(key: PropertyKey): string {
 }
 
 /**
- * Whether a descriptor is an accessor: one that holds a `get` or `set` field of its own, even an
- * undefined one, so neither a field planted on Object.prototype nor an accessor with no function
- * passes for a data property.
+ * Whether a descriptor is an accessor: one that holds a `get` field of its own, even an undefined
+ * one, so neither a field planted on Object.prototype nor an accessor with no function passes for a
+ * data property. A descriptor read from an object always holds both `get` and `set` or neither.
  *
  * @param descriptor - The descriptor, or undefined for no property.
  * @returns True when it is an accessor.
  */
 function isAccessor(descriptor: PropertyDescriptor | undefined): boolean {
-  return descriptor !== undefined && (hasOwn(descriptor, 'get') || hasOwn(descriptor, 'set'))
+  return descriptor !== undefined && hasOwn(descriptor, 'get')
 }
 
 /**
@@ -142,18 +142,6 @@ export function assertNoPrototypeAccessors(when: AccessorCheckpoint): void {
 }
 
 /**
- * Whether a list holds a key, by index, so no array method the host can replace is called.
- *
- * @param list - The list.
- * @param key - The key.
- * @returns True when the list holds it.
- */
-function holds(list: readonly PropertyKey[], key: PropertyKey): boolean {
-  for (let at = 0; at < list.length; at += 1) if (list[at] === key) return true
-  return false
-}
-
-/**
  * A data descriptor with the fields of one read, on a null prototype, so that nothing planted on
  * `Object.prototype` supplies a field the read did not have.
  *
@@ -220,8 +208,10 @@ export function copyOfRoot<TRoot extends object>(
 ): TRoot {
   const wrong: string[] = []
   const copy = createObject(OBJECT_PROTOTYPE) as TRoot
+  const declared = createObject(null) as object
   for (let at = 0; at < namespaces.length; at += 1) {
     const namespace = namespaces[at] as string
+    defineProperty(declared, namespace, dataField({ value: true }))
     const descriptor = getOwnPropertyDescriptor(root, namespace)
     const value = descriptor === undefined ? undefined : fieldOf(descriptor, 'value')
     const prototype =
@@ -241,7 +231,7 @@ export function copyOfRoot<TRoot extends object>(
   const keys = ownKeys(root)
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at] as PropertyKey
-    if (!holds(namespaces, key)) append(wrong, keyText(key))
+    if (!hasOwn(declared, key)) append(wrong, keyText(key))
   }
   if (wrong.length === 0) return copy
   return refuse(

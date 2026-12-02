@@ -92,20 +92,21 @@ non-equivalent survivors:
 
 | File                                 | Score    | Detected | Survivors |
 | ------------------------------------ | -------- | -------- | --------- |
-| `builtins.ts`                        | 100.00 % | 252      | 0         |
-| `captured.ts`                        | 100.00 % | 96       | 0         |
+| `builtins.ts`                        | 100.00 % | 253      | 0         |
+| `captured.ts`                        | 100.00 % | 95       | 0         |
 | `config.module-definition.ts`        | 100.00 % | 6        | 0         |
 | `config.module.ts`                   | 100.00 % | 108      | 0         |
-| `config.providers.ts`                | 100.00 % | 81       | 0         |
+| `config.providers.ts`                | 100.00 % | 67       | 0         |
 | `config.service.ts`                  | 100.00 % | 38       | 0         |
 | `constraint-message.ts`              | 100.00 % | 43       | 0         |
-| `deep-freeze.ts`                     | 100.00 % | 9        | 0         |
-| `env-validator.ts`                   | 100.00 % | 178      | 0         |
-| `errors.ts`                          | 100.00 % | 87       | 0         |
+| `deep-freeze.ts`                     | 100.00 % | 13       | 0         |
+| `env-validator.ts`                   | 100.00 % | 180      | 0         |
+| `errors.ts`                          | 100.00 % | 104      | 0         |
 | `host-promise.ts`                    | 100.00 % | 13       | 0         |
 | `option-read.ts`                     | 100.00 % | 15       | 0         |
-| `report-formatter.ts`                | 100.00 % | 35       | 0         |
-| `source-mapping.ts`                  | 100.00 % | 106      | 0         |
+| `prototype-accessors.ts`             | 100.00 % | 112      | 0         |
+| `report-formatter.ts`                | 100.00 % | 39       | 0         |
+| `source-mapping.ts`                  | 100.00 % | 108      | 0         |
 | `testing/create-test-config.ts`      | 100.00 % | 112      | 0         |
 | `testing/placeholder-synthesizer.ts` | 100.00 % | 177      | 0         |
 

@@ -775,12 +775,10 @@ shards, so the shard holding it is the slowest.
 ## Re-run — 2026-12-02 (assertions taken off mutable expressions)
 
 Stryker generates no mutant under `x as T`, so the operand of an assertion was outside the gate.
-Removing the assertions that covered a mutable expression made 41 mutants visible. A run scoped to
-the eight changed files (`captured`, `config.module`, `config.providers`, `env-validator`, `errors`,
-`option-read`, `prototype-accessors`, `source-mapping`) left three survivors, all
-`ArrayDeclaration`: the empty argument list given to `Map.prototype.keys`, to the map iterator's
-`next` and to `Symbol.prototype.toString`. Each of the three declares no parameters (`length` 0) and
-ignores an extra argument, which was checked by calling it with and without one in node; the
+Removing the assertions that covered a mutable expression made those operands visible. The
+survivors were all `ArrayDeclaration`: the empty argument list given to `Map.prototype.keys`, to the
+map iterator's `next` and to `Symbol.prototype.toString`. Each declares no parameters (`length` 0)
+and ignores an extra argument, which was checked by calling it with and without one in node; the
 captured reference is bound at load, so a test cannot observe the arguments it is called with. They
 are equivalent, and each carries a `// Stryker disable next-line ArrayDeclaration: <reason>`
-directive on its line. The other six files score 100.
+directive on its line.

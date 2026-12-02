@@ -405,7 +405,9 @@ export function unusableOverrideIssues(
   schema: SchemaView,
   bindings: ReadonlyArray<SourceBinding>
 ): ConfigIssue[] {
-  const variables = mapOf(bindings.map((binding) => [binding.path, binding.variable] as const))
+  const variables = mapOf(
+    bindings.map((binding): readonly [string, string] => [binding.path, binding.variable])
+  )
   return findUnusableEnvOverrides(schema).map(({ path, found }) => {
     const variable = mapGet(variables, path) as string
     return {
@@ -432,7 +434,9 @@ export function coercedBooleanIssues(
   schema: SchemaView,
   bindings: ReadonlyArray<SourceBinding>
 ): ConfigIssue[] {
-  const variables = mapOf(bindings.map((binding) => [binding.path, binding.variable] as const))
+  const variables = mapOf(
+    bindings.map((binding): readonly [string, string] => [binding.path, binding.variable])
+  )
   return findCoercedBooleanLeaves(schema).map((path) => ({
     path,
     variable: mapGet(variables, path) as string,
@@ -683,9 +687,10 @@ function readSource(
       ])
     }
     const read = mapOf<string, string | undefined>(
-      Object.keys(source).map(
-        (name) => [name, Reflect.get(source, name) as string | undefined] as const
-      )
+      Object.keys(source).map((name): readonly [string, string | undefined] => [
+        name,
+        Reflect.get(source, name)
+      ])
     )
     for (const { variable } of bindings) {
       if (mapHas(read, variable)) continue

@@ -12,7 +12,7 @@
  */
 
 import { assertBuiltinsIntact } from './builtins'
-import { setAdd, setHas, setOf } from './captured'
+import { append, setAdd, setHas, setOf } from './captured'
 import { ConfigErrorCode, libraryError } from './errors'
 import { hasOption, readOption } from './option-read'
 import type { EnvNamespace, EnvSchema, EnvShape } from './types'
@@ -331,7 +331,7 @@ export function findUnusableEnvOverrides(
   for (const [namespace, namespaceSchema] of Object.entries(schema.shape)) {
     for (const [leafKey, leafSchema] of Object.entries(namespaceSchema.shape)) {
       const found = describeUnusableEnv(leafSchema)
-      if (found !== undefined) unusable.push({ path: `${namespace}.${leafKey}`, found })
+      if (found !== undefined) append(unusable, { path: `${namespace}.${leafKey}`, found })
     }
   }
   return unusable

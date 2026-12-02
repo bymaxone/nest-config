@@ -131,12 +131,12 @@ describe('a built-in replaced inside the validation', () => {
     }
   )
 
-  it('refuses a plain undeclared variable when an index setter is inherited by every array', () => {
+  it('refuses an index setter a source getter plants on every array before any list write reaches it', () => {
     /**
      * Scenario: a getter of a declared variable puts a setter on `Array.prototype[0]`, so an assignment
-     * to a new array's first element reaches the setter and creates no element.
-     * Expectation: the validation is still refused and the refusal still carries its issue; a setter
-     * that dropped the issue would leave an error that reports zero.
+     * to a new array's first element would reach the setter and create no element.
+     * Expectation: the validation is refused once the source is read, with one issue naming the
+     * accessor, and the setter never runs: every list the validation records defines its elements.
      */
     let restore: (() => void) | undefined
     let swallowed = 0
@@ -164,8 +164,10 @@ describe('a built-in replaced inside the validation', () => {
       restore?.()
     }
 
-    expect(swallowed).toBeGreaterThan(0)
-    expect(error?.issues.length).toBeGreaterThan(0)
+    expect(swallowed).toBe(0)
+    expect(error?.issues.map(({ message }) => message)).toEqual([
+      expect.stringContaining('found after the source was read, 1 accessor: Array.prototype.0')
+    ])
   })
 
   it('reads no key past the end of the list of keys when an index is inherited by every array', () => {

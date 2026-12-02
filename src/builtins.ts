@@ -11,6 +11,7 @@
 
 import nodeUtil, { types } from 'node:util'
 
+import { append } from './captured'
 import { runtimeRefusal } from './errors'
 
 /** One built-in the library calls: where it lives, what it is called, and what it was at load. */
@@ -30,13 +31,13 @@ const hasOwn = Object.hasOwn
 
 /**
  * One field of a descriptor, read only when the descriptor holds it itself: a descriptor is an ordinary
- * object, so a `get`, `set` or `value` planted on Object.prototype would otherwise be read from it.
+ * object, so a field planted on Object.prototype under its name would otherwise be read from it.
  *
  * @param descriptor - The descriptor to read.
  * @param field - Which field.
  * @returns The own field, or undefined when the descriptor has none.
  */
-export function fieldOf(descriptor: PropertyDescriptor, field: 'get' | 'set' | 'value'): unknown {
+export function fieldOf(descriptor: PropertyDescriptor, field: keyof PropertyDescriptor): unknown {
   return hasOwn(descriptor, field) ? descriptor[field] : undefined
 }
 
@@ -57,14 +58,14 @@ function record(into: Baseline[], name: string, owner: object, key: PropertyKey)
   try {
     const original = getOwnPropertyDescriptor(owner, key)
     const getter = original === undefined ? undefined : fieldOf(original, 'get')
-    into[into.length] = {
+    append(into, {
       name,
       owner,
       key,
       original,
       resolved:
         getter === undefined ? undefined : apply(getter as () => unknown, owner, NO_ARGUMENTS)
-    }
+    })
   } catch {
     unrecorded += 1
   }

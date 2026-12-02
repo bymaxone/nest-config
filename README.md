@@ -677,6 +677,23 @@ by Zod and not by the library. That is a limit, not a defence: code able to defi
 `Object.prototype` already runs with the process's authority, and the validated object is still frozen and
 redacted. Keep such code out of the process, or give the leaf a default.
 
+Zod builds the validated object by assigning into new objects and arrays, so a setter inherited from
+`Object.prototype` or `Array.prototype` runs on each write and can replace, drop or add a value. A validation
+is therefore refused when either prototype holds an accessor other than the engine's own `__proto__`. It checks
+when the validation starts, after the source is read, after the parse and, last, once the configuration is
+frozen, so that host code run by the freeze cannot leave one behind. The refusal names the accessors,
+and never a value. The validated root must also hold exactly the declared namespaces, each an object held as
+data, built on `Object.prototype` or on no prototype, with no accessor among its own keys. The configuration
+returned is a copy the library builds from one read of each namespace, so host code that runs after that read
+cannot change what it holds. An accessor is refused even when it never reaches the configuration:
+the `should` style of an assertion library, such as chai's `should()`, defines `Object.prototype.should` as a
+getter and setter, so every validation after it is refused, the testing helpers' included. Use the `expect` or
+`assert` style in a process that validates a configuration, or call `should()` after its last validation. The
+full build of core-js (`core-js` or `core-js/full`) is refused too, for `Array.prototype.lastIndex` and
+`Array.prototype.lastItem`; import `core-js/stable` or `core-js/actual` instead. What
+this does not catch is a setter that a rule plants while the parse runs and removes before it returns: the
+object it puts in place of a namespace, or value in place of a leaf, is data like any other.
+
 ### Nothing is read from anywhere but the source you name
 
 `process.env` by default, or the injectable record you provide. No file, no network, no
@@ -1208,6 +1225,13 @@ the `onValidationError` hook.
    mapped and which issues are reported. The freeze and the
    redaction of the validated object, and the fields, freeze and escaping of
    the error, are not affected. See
+   [What a planted property can still reach](#what-a-planted-property-can-still-reach).
+7. **No defence against a setter a rule plants and removes inside the parse.**
+   A rule that defines a setter on `Object.prototype` while Zod builds the
+   validated object, and deletes it before the parse returns, can put an
+   object of its own in place of a namespace, or a value in place of a leaf.
+   A setter present at a check, an accessor among the root's or a namespace's
+   own keys, an undeclared key and a missing namespace are refused. See
    [What a planted property can still reach](#what-a-planted-property-can-still-reach).
 
 ## 🤝 Contributing

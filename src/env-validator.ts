@@ -36,6 +36,7 @@ import { ConfigErrorCode, isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, readOption } from './option-read'
+import { assertNoPrototypeAccessors, copyOfRoot } from './prototype-accessors'
 import {
   bindingsOf,
   findCoercedBooleanLeaves,
@@ -108,7 +109,7 @@ function collectPresentLeaves(
     const value = source.get(binding.variable)
     if (value === undefined) continue
     const separator = binding.path.indexOf('.')
-    present.push({
+    append(present, {
       namespace: binding.path.slice(0, separator),
       leaf: binding.path.slice(separator + 1),
       value
@@ -276,16 +277,16 @@ function translateIssues(
   for (const binding of bindings) {
     const issue = mapGet(issueByPath, binding.path)
     if (issue === undefined) continue
-    result.push(toConfigIssue(binding, issue, source, someDeclared))
+    append(result, toConfigIssue(binding, issue, source, someDeclared))
   }
   for (const entry of prefixes) {
     const issue = mapGet(issueByNamespace, entry.namespace)
     if (issue === undefined) continue
-    result.push(toNamespaceIssue(entry.namespace, `${entry.prefix}*`, issue, someDeclared))
+    append(result, toNamespaceIssue(entry.namespace, `${entry.prefix}*`, issue, someDeclared))
   }
   const wholeSchema = mapGet(issueByNamespace, '')
   if (wholeSchema !== undefined)
-    result.push(toNamespaceIssue('', '(schema)', wholeSchema, someDeclared))
+    append(result, toNamespaceIssue('', '(schema)', wholeSchema, someDeclared))
   return result
 }
 
@@ -378,7 +379,7 @@ export function assertDistinctVariables(bindings: ReadonlyArray<SourceBinding>):
     if (paths.length < 2) continue
     for (const path of paths) {
       const others = paths.filter((other) => other !== path).join(', ')
-      issues.push({
+      append(issues, {
         path,
         variable,
         code: ConfigErrorCode.INVALID,
@@ -727,6 +728,7 @@ export function validateEnv<TShape extends EnvShape>(
   options?: EnvValidationOptions
 ): EnvOutput<TShape> {
   assertBuiltinsIntact()
+  assertNoPrototypeAccessors('at the start')
   // The schema is the host's too: a Proxy or a getter in it runs while its structure is read.
   const { bindings, namespaces, prefixes, overrides } = guarded('reading the schema', () => {
     // The shapes are read once, so the bindings, the prefixes and the refusals describe one schema.
@@ -745,6 +747,7 @@ export function validateEnv<TShape extends EnvShape>(
     }
   })
   const sourceMap = readSource(source, bindings)
+  assertNoPrototypeAccessors('after the source was read')
   // What the schema answers and what its issues hold are the host's code as well.
   return guarded('reading the schema', () => {
     const candidate = buildCandidate(namespaces, collectPresentLeaves(bindings, sourceMap))
@@ -758,8 +761,9 @@ export function validateEnv<TShape extends EnvShape>(
     } catch (thrown) {
       throw libraryError(concatenated([overrides, [toWithheldIssue('a rule', thrown)], unknown]))
     }
+    assertNoPrototypeAccessors('after the parse')
     if (result.success) {
-      if (unknown.length === 0 && overrides.length === 0) return result.data
+      if (unknown.length === 0 && overrides.length === 0) return copyOfRoot(result.data, namespaces)
       throw libraryError(concatenated([overrides, unknown]))
     }
     const issues = translateIssues(result.error.issues, bindings, prefixes, sourceMap)

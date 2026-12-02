@@ -29,7 +29,7 @@ export const EXPECTED = {
     'src/env-validator.ts',
     'src/testing/placeholder-synthesizer.ts'
   ],
-  shipped: 24
+  shipped: 25
 } as const
 
 /** Shipped files that are data rather than code: none, this package ships bundles only. */

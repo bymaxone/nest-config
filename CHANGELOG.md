@@ -21,7 +21,7 @@ as the GitHub Release body, so each released version needs a matching
 
 ### Behaviour change
 
-- **A process with an accessor on `Object.prototype` or `Array.prototype` is refused at every validation**, even when nothing the accessor does reaches the configuration. The known case is the `should` style of an assertion library: chai's `should()` defines `Object.prototype.should` as a getter and setter, so a validation that runs after it is refused with `found at the start, 1 accessor: Object.prototype.should`. The testing helpers validate too. There is no option to allow it.
+- **A process with an accessor on `Object.prototype` or `Array.prototype` is refused at every validation**, even when nothing the accessor does reaches the configuration. The known case is the `should` style of an assertion library: chai's `should()` defines `Object.prototype.should` as a getter and setter, so a validation that runs after it is refused with `found at the start, 1 accessor: Object.prototype.should`. The testing helpers validate too. There is no option to allow it. The full build of core-js (`core-js` or `core-js/full`, 3.51.0) is refused the same way, for `Array.prototype.lastIndex` and `Array.prototype.lastItem`.
 
 - **A namespace must be a plain object.** A namespace that an `overwrite` turns into a `Map`, a class instance or any object built on a prototype other than `Object.prototype` is refused, naming the namespace: the configuration holds a copy of each namespace's own properties, which would lose that object's internal state. A namespace held by a `Proxy` is returned as a plain copy, so its traps no longer run when the configuration is read.
 
@@ -29,7 +29,7 @@ as the GitHub Release body, so each released version needs a matching
 
 In a process that validates a configuration, including a test suite that uses the testing helpers, use the
 `expect` or `assert` style of the assertion library instead of `should`, or call `should()` only after the
-last validation in that process. A namespace whose `overwrite` returns anything other than a plain object
+last validation in that process. Import `core-js/stable` or `core-js/actual` instead of the full build. A namespace whose `overwrite` returns anything other than a plain object
 returns a plain object instead, and reads its values from the configuration rather than from methods of
 its own. No other declaration changes.
 

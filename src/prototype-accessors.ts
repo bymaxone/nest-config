@@ -209,9 +209,11 @@ export function copyOfRoot<TRoot extends object>(
   const wrong: string[] = []
   const copy = createObject(OBJECT_PROTOTYPE) as TRoot
   const declared = createObject(null) as object
+  // Only the presence of a key in `declared` is ever read, so every key holds the same empty data field.
+  const present = dataField(createObject(null) as PropertyDescriptor)
   for (let at = 0; at < namespaces.length; at += 1) {
     const namespace = namespaces[at] as string
-    defineProperty(declared, namespace, dataField({ value: true }))
+    defineProperty(declared, namespace, present)
     const descriptor = getOwnPropertyDescriptor(root, namespace)
     const value = descriptor === undefined ? undefined : fieldOf(descriptor, 'value')
     const prototype =

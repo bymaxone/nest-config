@@ -688,7 +688,9 @@ returned is a copy the library builds from one read of each namespace, so host c
 cannot change what it holds. An accessor is refused even when it never reaches the configuration:
 the `should` style of an assertion library, such as chai's `should()`, defines `Object.prototype.should` as a
 getter and setter, so every validation after it is refused, the testing helpers' included. Use the `expect` or
-`assert` style in a process that validates a configuration, or call `should()` after its last validation. What
+`assert` style in a process that validates a configuration, or call `should()` after its last validation. The
+full build of core-js (`core-js` or `core-js/full`) is refused too, for `Array.prototype.lastIndex` and
+`Array.prototype.lastItem`; import `core-js/stable` or `core-js/actual` instead. What
 this does not catch is a setter that a rule plants while the parse runs and removes before it returns: the
 object it puts in place of a namespace, or value in place of a leaf, is data like any other.
 

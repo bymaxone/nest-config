@@ -29,13 +29,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //
 // Calibration history (newest first):
 //   - The internal subpath measures 12.11 KiB brotli (12400 bytes): the engine below plus the refusal of an
+//     accessor on `Object.prototype` or `Array.prototype` at four points of a validation, the refusal of an
 //     `Array.prototype` that no longer inherits directly from `Object.prototype`, and the copy of the validated
 //     root, read once per namespace, that the configuration is returned as. The budget, 12438 bytes
 //     (12.15 KiB), is that measurement plus 38 bytes.
-//   - The internal subpath measures 11.95 KiB brotli (12241 bytes): the engine below plus the refusal of an
-//     accessor on `Object.prototype` or `Array.prototype` at three points of a validation, and the check that the
-//     validated root holds exactly the declared namespaces as data, with the accessors it names. The budget,
-//     12271 bytes (11.98 KiB), is that measurement plus 30 bytes.
 //   - The internal subpath measures 11.36 KiB brotli (11636 bytes): the engine below plus the freeze, the redaction
 //     of the root and the error built with built-ins taken at load, and the check that compares the built-ins again
 //     when a validation returns. The budget, 11666 bytes (11.39 KiB), is that measurement plus 30 bytes.

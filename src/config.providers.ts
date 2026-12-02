@@ -169,9 +169,9 @@ export function createValidatedConfig<TShape extends EnvShape>(
 ): Readonly<EnvOutput<TShape>> {
   assertBuiltinsIntact()
   const read = guarded('reading the options', () => {
-    const schema = readOption(options, 'schema') as typeof options.schema
-    const source = readOption(options, 'source') as typeof options.source
-    const strict = readOption(options, 'strict') as typeof options.strict
+    const schema = readOption(options, 'schema')
+    const source = readOption(options, 'source')
+    const strict = readOption(options, 'strict')
     return {
       schema,
       source,
@@ -237,12 +237,7 @@ async function provideValidatedConfig(
       } catch {
         // A faulty logger must never replace the failure it reports.
       }
-      await tagged(
-        reportIssues(
-          readOption(options, 'onValidationError') as ProvidedOptions['onValidationError'],
-          error
-        )
-      )
+      await tagged(reportIssues(readOption(options, 'onValidationError'), error))
     }
     throw error
   }

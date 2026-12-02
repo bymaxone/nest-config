@@ -43,8 +43,9 @@ const MAX_FIELD_LENGTH = 200
 /**
  * The built-ins the copy and the escaping of an issue read with (`codePointAt`, `fromCodePoint`, the
  * number's `toString`, the regex `exec` and `Reflect.get`), taken at load so that a later replacement is not followed.
+ * `codePointAt` is typed as answering a number: it is only called with a position inside the text.
  */
-const codePointAt = String.prototype.codePointAt
+const codePointAt = String.prototype.codePointAt as (this: string, position: number) => number
 const fromCodePoint = String.fromCodePoint
 const numberToString = Number.prototype.toString
 const execUnsafe = RegExp.prototype.exec
@@ -82,10 +83,10 @@ function printable(text: string): string {
   // By index, with `codePointAt` and `fromCodePoint` taken when the module loaded, so a host that replaced
   // the String iterator or either method afterwards does not change which characters are read.
   for (let at = 0; at < text.length;) {
-    const code = nativeApplyAtLoad(codePointAt, text, [at]) as number
+    const code = nativeApplyAtLoad(codePointAt, text, [at])
     const character = fromCodePoint(code)
     at += character.length
-    const hex = nativeApplyAtLoad(numberToString, code, [16]) as string
+    const hex = nativeApplyAtLoad(numberToString, code, [16])
     // A code point past U+FFFF is braced, so its escape cannot be read as a shorter one plus a digit.
     const piece =
       nativeApplyAtLoad(execUnsafe, UNSAFE_CHARACTER, [character]) !== null
@@ -154,12 +155,11 @@ function copyIssue(issue: object, index: number): ConfigIssue {
     return printable(value)
   }
   // Each field by name: no iterator of the realm, which a host can replace, takes part in the copy.
-  return freezeOwn({
-    path: read('path'),
-    variable: read('variable'),
-    code: read('code') as ConfigIssue['code'],
-    message: read('message')
-  })
+  const path = read('path')
+  const variable = read('variable')
+  const code = read('code')
+  const message = read('message')
+  return freezeOwn({ path, variable, code: code as ConfigIssue['code'], message })
 }
 
 /**

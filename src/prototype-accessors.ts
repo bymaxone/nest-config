@@ -45,7 +45,7 @@ export type AccessorCheckpoint =
  * @returns The key as text.
  */
 function keyText(key: PropertyKey): string {
-  return typeof key === 'symbol' ? (apply(symbolToString, key, []) as string) : `${key}`
+  return typeof key === 'symbol' ? apply(symbolToString, key, []) : `${key}`
 }
 
 /**

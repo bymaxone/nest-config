@@ -161,13 +161,10 @@ function readModuleOptions(
     `reading the options of ${method}`,
     () => {
       const held = {
-        schema: readOption(options, 'schema') as BymaxConfigModuleOptions['schema'],
-        source: readOption(options, 'source') as BymaxConfigModuleOptions['source'],
-        onValidationError: readOption(
-          options,
-          'onValidationError'
-        ) as BymaxConfigModuleOptions['onValidationError'],
-        strict: readOption(options, 'strict') as BymaxConfigModuleOptions['strict']
+        schema: readOption(options, 'schema'),
+        source: readOption(options, 'source'),
+        onValidationError: readOption(options, 'onValidationError'),
+        strict: readOption(options, 'strict')
       }
       // The value decides first: options held by a Proxy with only a get trap answer `in` with nothing.
       // The key is asked about only when its value is undefined, to tell a key set to undefined (refused)
@@ -195,10 +192,7 @@ function readModuleOptions(
 function readRegistration(options: BymaxConfigForRootOptions): BymaxConfigForRootOptions {
   assertBuiltinsIntact()
   const read = readModuleOptions(options, 'forRoot', FOR_ROOT_OPTION_KEYS)
-  const isGlobal = guarded(
-    'reading isGlobal',
-    () => readOption(options, 'isGlobal') as typeof options.isGlobal
-  )
+  const isGlobal = guarded('reading isGlobal', () => readOption(options, 'isGlobal'))
   assertBoolean(isGlobal, 'isGlobal', 'BymaxConfigModule.forRoot')
   return bare({ ...read, ...withoutNullish({ isGlobal }) })
 }
@@ -251,16 +245,13 @@ function readAsyncRegistration(
     provideInjectionTokensFrom,
     isGlobal
   } = guarded('reading the options of forRootAsync', () => ({
-    useFactory: readOption(options, 'useFactory') as typeof options.useFactory,
-    useClass: readOption(options, 'useClass') as typeof options.useClass,
-    useExisting: readOption(options, 'useExisting') as typeof options.useExisting,
-    inject: readOption(options, 'inject') as typeof options.inject,
-    imports: readOption(options, 'imports') as typeof options.imports,
-    provideInjectionTokensFrom: readOption(
-      options,
-      'provideInjectionTokensFrom'
-    ) as typeof options.provideInjectionTokensFrom,
-    isGlobal: readOption(options, 'isGlobal') as typeof options.isGlobal
+    useFactory: readOption(options, 'useFactory'),
+    useClass: readOption(options, 'useClass'),
+    useExisting: readOption(options, 'useExisting'),
+    inject: readOption(options, 'inject'),
+    imports: readOption(options, 'imports'),
+    provideInjectionTokensFrom: readOption(options, 'provideInjectionTokensFrom'),
+    isGlobal: readOption(options, 'isGlobal')
   }))
   assertBoolean(isGlobal, 'isGlobal', 'BymaxConfigModule.forRootAsync')
   return withoutNullish({

@@ -188,7 +188,7 @@ export function snapshotSchema<TShape extends EnvShape = EnvShape>(
       Object.entries(schema.shape).map(([key, namespace]) => [
         key,
         {
-          shape: readOption(namespace, 'shape') as typeof namespace.shape,
+          shape: readOption(namespace, 'shape'),
           meta: () => namespace.meta()
         }
       ])
@@ -372,7 +372,7 @@ function wrapsCoercedBoolean(
   assertWrapperDepth(depth)
   const def = node._zod.def
   if (readOption(def, 'type') === 'boolean' && readOption(def, 'coerce') === true) return true
-  return (['innerType', 'in', 'out'] as const).some((side) =>
+  return ['innerType', 'in', 'out'].some((side) =>
     wrapsCoercedBoolean(readOption(def, side) as CoercionNode | undefined, depth + 1, seen)
   )
 }

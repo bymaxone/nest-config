@@ -95,7 +95,7 @@ export const min = Math.min
  * @returns True when the text starts with the prefix.
  */
 export function startsWith(text: string, prefix: string): boolean {
-  return apply(startsWithOf, text, [prefix]) as boolean
+  return apply(startsWithOf, text, [prefix])
 }
 
 /**
@@ -106,7 +106,7 @@ export function startsWith(text: string, prefix: string): boolean {
  * @returns True when the text holds the part.
  */
 export function holds(text: string, part: string): boolean {
-  return apply(stringIncludesOf, text, [part]) as boolean
+  return apply(stringIncludesOf, text, [part])
 }
 
 /**
@@ -118,7 +118,7 @@ export function holds(text: string, part: string): boolean {
  * @returns The padded text.
  */
 export function padStart(text: string, length: number, filler: string): string {
-  return apply(padStartOf, text, [length, filler]) as string
+  return apply(padStartOf, text, [length, filler])
 }
 
 /**
@@ -129,7 +129,7 @@ export function padStart(text: string, length: number, filler: string): string {
  * @returns The padded text.
  */
 export function padEnd(text: string, length: number): string {
-  return apply(padEndOf, text, [length]) as string
+  return apply(padEndOf, text, [length])
 }
 
 /**
@@ -140,7 +140,7 @@ export function padEnd(text: string, length: number): string {
  * @returns True when the list holds the item.
  */
 export function includes<TItem>(list: readonly TItem[], item: TItem): boolean {
-  return apply(includesOf, list, [item]) as boolean
+  return apply(includesOf, list, [item])
 }
 
 /**
@@ -151,7 +151,7 @@ export function includes<TItem>(list: readonly TItem[], item: TItem): boolean {
  * @returns True when an item passes.
  */
 export function some<TItem>(list: readonly TItem[], test: (item: TItem) => boolean): boolean {
-  return apply(someOf, list, [test]) as boolean
+  return apply(someOf, list, [test])
 }
 
 /**
@@ -161,7 +161,7 @@ export function some<TItem>(list: readonly TItem[], test: (item: TItem) => boole
  * @returns The same list, sorted.
  */
 export function sortStrings(list: string[]): string[] {
-  return apply(sortOf, list, []) as string[]
+  return apply(sortOf, list, [])
 }
 
 /**
@@ -184,7 +184,7 @@ export function setOf<TItem>(items: readonly TItem[]): Set<TItem> {
  * @returns True when the set holds it.
  */
 export function setHas<TItem>(set: ReadonlySet<TItem>, item: TItem): boolean {
-  return apply(setHasOf, set, [item]) as boolean
+  return apply(setHasOf, set, [item])
 }
 
 /**
@@ -236,7 +236,7 @@ export function mapGet<TKey, TValue>(
   map: ReadonlyMap<TKey, TValue>,
   key: TKey
 ): TValue | undefined {
-  return apply(mapGetOf, map, [key]) as TValue | undefined
+  return apply(mapGetOf, map, [key])
 }
 
 /**
@@ -247,7 +247,7 @@ export function mapGet<TKey, TValue>(
  * @returns True when the map holds it.
  */
 export function mapHas<TKey, TValue>(map: ReadonlyMap<TKey, TValue>, key: TKey): boolean {
-  return apply(mapHasOf, map, [key]) as boolean
+  return apply(mapHasOf, map, [key])
 }
 
 /**
@@ -268,7 +268,7 @@ export function weakSetAdd(set: WeakSet<object>, item: object): void {
  * @returns True when the set holds it.
  */
 export function weakSetHas(set: WeakSet<object>, item: unknown): boolean {
-  return apply(weakSetHasOf, set, [item]) as boolean
+  return apply(weakSetHasOf, set, [item])
 }
 
 /**
@@ -278,10 +278,10 @@ export function weakSetHas(set: WeakSet<object>, item: unknown): boolean {
  * @returns A new array of the keys.
  */
 export function mapKeys<TKey, TValue>(map: ReadonlyMap<TKey, TValue>): TKey[] {
-  const iterator = apply(mapKeysOf, map, []) as object
+  const iterator = apply(mapKeysOf, map, [])
   const keys: TKey[] = []
   for (;;) {
-    const step = apply(mapIteratorNextOf, iterator, []) as IteratorResult<TKey>
+    const step = apply(mapIteratorNextOf, iterator, [])
     if (step.done === true) return keys
     append(keys, step.value)
   }

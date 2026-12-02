@@ -52,12 +52,21 @@ function comesFromBareParent(options: object, key: PropertyKey): boolean {
  * Read an option by name, as `options[key]` would, except that a name only a parent with no prototype
  * supplies reads as undefined.
  *
+ * The result has the type the options argument declares for the name, so a call that reads a declared
+ * option needs no assertion; a name the argument does not declare answers `unknown`.
+ *
+ * @typeParam TOptions - The type of the options argument.
+ * @typeParam TKey - The option name.
  * @param options - The options argument, known to be an object.
  * @param key - The option name.
  * @returns The value of the option, or undefined when it is not the host's.
  */
-export function readOption(options: object, key: PropertyKey): unknown {
-  return comesFromBareParent(options, key) ? undefined : reflectGet(options, key)
+export function readOption<TOptions extends object, TKey extends PropertyKey>(
+  options: TOptions,
+  key: TKey
+): TKey extends keyof TOptions ? TOptions[TKey] : unknown {
+  const value: unknown = comesFromBareParent(options, key) ? undefined : reflectGet(options, key)
+  return value as TKey extends keyof TOptions ? TOptions[TKey] : unknown
 }
 
 /**

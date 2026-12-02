@@ -771,14 +771,3 @@ Testing static mutants costs time: each one reruns every test that loads its mod
 
 `src/builtins.ts` alone carries 42.8 % of the test executions, and a file is never split across
 shards, so the shard holding it is the slowest.
-
-## Re-run — 2026-12-02 (assertions taken off mutable expressions)
-
-Stryker generates no mutant under `x as T`, so the operand of an assertion was outside the gate.
-Removing the assertions that covered a mutable expression made those operands visible. The
-survivors were all `ArrayDeclaration`: the empty argument list given to `Map.prototype.keys`, to the
-map iterator's `next` and to `Symbol.prototype.toString`. Each declares no parameters (`length` 0)
-and ignores an extra argument, which was checked by calling it with and without one in node; the
-captured reference is bound at load, so a test cannot observe the arguments it is called with. They
-are equivalent, and each carries a `// Stryker disable next-line ArrayDeclaration: <reason>`
-directive on its line.

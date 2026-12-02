@@ -8,6 +8,7 @@
  */
 
 const apply = Reflect.apply
+const callOf = Function.prototype.call
 const defineProperty = Reflect.defineProperty
 const create = Object.create
 const ownDescriptorOf = Object.getOwnPropertyDescriptor
@@ -278,12 +279,10 @@ export function weakSetHas(set: WeakSet<object>, item: unknown): boolean {
  * @returns A new array of the keys.
  */
 export function mapKeys<TKey, TValue>(map: ReadonlyMap<TKey, TValue>): TKey[] {
-  // Stryker disable next-line ArrayDeclaration: Map.prototype.keys declares no parameters (length 0), so an extra argument changes nothing; checked by calling it with and without one in node
-  const iterator = apply(mapKeysOf, map, [])
+  const iterator: IterableIterator<TKey> = apply(callOf, mapKeysOf, [map])
   const keys: TKey[] = []
   for (;;) {
-    // Stryker disable next-line ArrayDeclaration: the map iterator's next declares no parameters (length 0), so an extra argument changes nothing; checked by calling it with and without one in node
-    const step = apply(mapIteratorNextOf, iterator, [])
+    const step: IteratorResult<TKey> = apply(callOf, mapIteratorNextOf, [iterator])
     if (step.done === true) return keys
     append(keys, step.value)
   }

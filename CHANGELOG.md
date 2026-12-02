@@ -15,6 +15,8 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-02
+
 ### Fixed
 
 - **A setter on `Object.prototype` or `Array.prototype` can no longer replace, drop or add a value in the validated configuration.** Zod builds its parsed output by assigning into new objects and arrays, so an inherited setter ran on each write: it could replace a namespace or a leaf, swallow it, leave an accessor in its place, or add an undeclared key such as `then`. A validation now refuses when either prototype holds an accessor other than the engine's own `__proto__`. It checks when it starts, after the source is read, after the parse and, last, once the configuration is frozen. It also refuses a validated root that does not hold exactly the declared namespaces as objects, or that holds an accessor. The configuration returned is a copy the library builds from one read of each namespace, so host code that runs after that read, such as the key listing of a namespace held by a `Proxy`, can no longer remove, replace or add to what it holds. The refusal gives the number of accessors or keys, then the first of their names, and never a value.
@@ -1330,6 +1332,7 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.18]: https://github.com/bymaxone/nest-config/compare/v1.2.17...v1.2.18
 [1.2.28]: https://github.com/bymaxone/nest-config/compare/v1.2.27...v1.2.28
 [1.2.29]: https://github.com/bymaxone/nest-config/compare/v1.2.28...v1.2.29
+[1.3.1]: https://github.com/bymaxone/nest-config/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/bymaxone/nest-config/compare/v1.2.29...v1.3.0
 [1.2.27]: https://github.com/bymaxone/nest-config/compare/v1.2.26...v1.2.27
 [1.2.26]: https://github.com/bymaxone/nest-config/compare/v1.2.25...v1.2.26
@@ -1340,4 +1343,4 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.1...HEAD

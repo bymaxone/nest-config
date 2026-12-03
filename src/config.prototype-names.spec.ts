@@ -33,11 +33,9 @@ describe('a leaf or namespace named like a member of Object.prototype', () => {
   it.each(MEMBERS)('applies the default of a leaf named %s', (name) => {
     const schema = defineEnv({
       app: z.object(Object.fromEntries([[name, z.string().default('kept')]]))
-    } as never)
+    })
 
-    const config = createValidatedConfig({ schema, source: {} }) as never as {
-      app: Record<string, unknown>
-    }
+    const config = createValidatedConfig({ schema, source: {} })
 
     expect(Object.getOwnPropertyNames(config.app)).toEqual([name])
     expect(Object.getOwnPropertyDescriptor(config.app, name)?.value).toBe('kept')
@@ -46,12 +44,10 @@ describe('a leaf or namespace named like a member of Object.prototype', () => {
   it.each(MEMBERS)('takes the value given for a leaf named %s', (name) => {
     const schema = defineEnv({
       app: z.object(Object.fromEntries([[name, z.string().default('kept')]]))
-    } as never)
+    })
     const variable = `APP_${name.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`
 
-    const config = createValidatedConfig({ schema, source: { [variable]: 'given' } }) as never as {
-      app: Record<string, unknown>
-    }
+    const config = createValidatedConfig({ schema, source: { [variable]: 'given' } })
 
     expect(Object.getOwnPropertyDescriptor(config.app, name)?.value).toBe('given')
   })
@@ -59,7 +55,7 @@ describe('a leaf or namespace named like a member of Object.prototype', () => {
   it.each(MEMBERS)('still reports a required leaf named %s that is absent', (name) => {
     const schema = defineEnv({
       app: z.object(Object.fromEntries([[name, z.string()]]))
-    } as never)
+    })
 
     const error = thrownBy(() => createValidatedConfig({ schema, source: {} }))
 
@@ -68,15 +64,13 @@ describe('a leaf or namespace named like a member of Object.prototype', () => {
 
   it.each(MEMBERS)('holds a namespace named %s with its default', (name) => {
     const schema = defineEnv(
-      Object.fromEntries([[name, z.object({ a: z.string().default('kept') })]]) as never
+      Object.fromEntries([[name, z.object({ a: z.string().default('kept') })]])
     )
 
-    const config = createValidatedConfig({ schema, source: {} }) as never as Record<string, unknown>
+    const config = createValidatedConfig({ schema, source: {} })
 
     expect(Object.getOwnPropertyNames(config)).toContain(name)
-    expect(
-      (Object.getOwnPropertyDescriptor(config, name)?.value as Record<string, unknown>).a
-    ).toBe('kept')
+    expect(Object.getOwnPropertyDescriptor(config, name)?.value).toStrictEqual({ a: 'kept' })
   })
 })
 
@@ -93,9 +87,7 @@ describe('a leaf or namespace named __proto__', () => {
     [
       'a namespace',
       () =>
-        defineEnv(
-          Object.fromEntries([['__proto__', z.object({ a: z.string().default('k') })]]) as never
-        ),
+        defineEnv(Object.fromEntries([['__proto__', z.object({ a: z.string().default('k') })]])),
       '__proto__.a'
     ]
   ])('is refused as %s instead of being dropped', (_name, make, path) => {
@@ -120,9 +112,7 @@ describe('createTestConfig on a schema that names a namespace or leaf __proto__'
     [
       'a namespace',
       () =>
-        defineEnv(
-          Object.fromEntries([['__proto__', z.object({ a: z.string().default('k') })]]) as never
-        ),
+        defineEnv(Object.fromEntries([['__proto__', z.object({ a: z.string().default('k') })]])),
       {},
       '__proto__.a'
     ]

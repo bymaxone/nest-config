@@ -12,14 +12,14 @@
 | **Global mutation score**                          | **100.00 %**               |
 | Break threshold (`thresholds.break`)               | 100 % -> **PASS (exit 0)** |
 | Aspirational target (`thresholds.high`)            | 100 % -> **reached**       |
-| Killed                                             | 1468                       |
+| Killed                                             | 1470                       |
 | Survived                                           | 0                          |
-| Timeout (counts as detected)                       | 37                         |
-| Type-invalid mutants (checker-discarded, excluded) | 772                        |
+| Timeout (counts as detected)                       | 38                         |
+| Type-invalid mutants (checker-discarded, excluded) | 774                        |
 | Runtime errors (excluded)                          | 13, each run by hand below |
 | Ignored                                            | 0                          |
 
-Score = `(killed + timeout) / (killed + timeout + survived)` = `1505 / 1505` = **100.00 %**.
+Score = `(killed + timeout) / (killed + timeout + survived)` = `1508 / 1508` = **100.00 %**.
 Static mutants are tested, not ignored: see the dated re-run of 2026-11-29.
 `pnpm mutation` exits green against `break: 100`, which is also the `high` and `low` target.
 
@@ -100,7 +100,7 @@ non-equivalent survivors:
 | `config.service.ts`                  | 100.00 % | 38       | 0         |
 | `constraint-message.ts`              | 100.00 % | 43       | 0         |
 | `deep-freeze.ts`                     | 100.00 % | 13       | 0         |
-| `env-validator.ts`                   | 100.00 % | 180      | 0         |
+| `env-validator.ts`                   | 100.00 % | 183      | 0         |
 | `errors.ts`                          | 100.00 % | 106      | 0         |
 | `host-promise.ts`                    | 100.00 % | 13       | 0         |
 | `option-read.ts`                     | 100.00 % | 15       | 0         |
@@ -805,3 +805,29 @@ tree ran 1997 tests with none failing.
 | ---------------------------------------- | ---------------------- |
 | `captured.ts:251` `[key]` -> `[]`        | 4                      |
 | `captured.ts:344` empty body of `append` | 832                    |
+
+## Re-run — 2026-12-07 (1.3.3)
+
+The release gate for `v1.3.3`. Command: the `Mutation (full)` workflow, run cold on `main` at
+`5bef7cc` in four shards on hosted runners. Run
+[47847340391](https://github.com/bymaxone/nest-config/actions/runs/47847340391). The aggregate job
+merged the four shard reports, applied `break: 100` to the merged score and ran the inventory check:
+all 1691 unit tests ran in the mutation run, with 15 exempt spec files left out. No file in the
+mutate list changes between `5bef7cc` and the release.
+
+| Metric                      | Value         |
+| --------------------------- | ------------- |
+| **Mutation score**          | **100.00 %**  |
+| Killed                      | 1470          |
+| Surviving mutants           | 0             |
+| Timeout                     | 38            |
+| Ignored                     | 0             |
+| Break threshold             | 100 % -> PASS |
+| CompileError (type-invalid) | 774           |
+| RuntimeError                | 13            |
+| Mutants                     | 2295          |
+
+Score = `1508 / 1508`.
+
+The 13 RuntimeError mutants match those of the 1.3.2 run by file, mutator, replacement and source
+line.

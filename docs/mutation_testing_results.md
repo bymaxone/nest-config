@@ -1,6 +1,6 @@
 # Mutation Testing Results: @bymax-one/nest-config
 
-> **Last run:** 2026-11-29
+> **Last run:** 2026-12-07
 > **Command:** the `Mutation (full)` workflow, a cold run split into four shards on hosted runners (Stryker 9, jest runner, `coverageAnalysis: perTest`, `ignoreStatic: false`, `break: 100`); `pnpm mutation:full` is the same cold run on one machine. The release gate requires a cold run; `pnpm mutation` reuses stored verdicts and cannot establish it
 > **Report:** [`../reports/mutation/mutation.html`](../reports/mutation/mutation.html)
 > **Plan:** [`mutation_testing_plan.md`](./mutation_testing_plan.md)
@@ -12,15 +12,15 @@
 | **Global mutation score**                          | **100.00 %**               |
 | Break threshold (`thresholds.break`)               | 100 % -> **PASS (exit 0)** |
 | Aspirational target (`thresholds.high`)            | 100 % -> **reached**       |
-| Killed                                             | 1329                       |
+| Killed                                             | 1468                       |
 | Survived                                           | 0                          |
-| Timeout (counts as detected)                       | 27                         |
-| Type-invalid mutants (checker-discarded, excluded) | 697                        |
-| Runtime errors (excluded)                          | 30, each run by hand below |
+| Timeout (counts as detected)                       | 37                         |
+| Type-invalid mutants (checker-discarded, excluded) | 772                        |
+| Runtime errors (excluded)                          | 13, each run by hand below |
 | Ignored                                            | 0                          |
 
-Score = `(killed + timeout) / (killed + timeout + survived)` = `1356 / 1356` = **100.00 %**.
-Static mutants are tested, not ignored: see the dated re-run of 2026-11-29 at the end.
+Score = `(killed + timeout) / (killed + timeout + survived)` = `1505 / 1505` = **100.00 %**.
+Static mutants are tested, not ignored: see the dated re-run of 2026-11-29.
 `pnpm mutation` exits green against `break: 100`, which is also the `high` and `low` target.
 
 The moves that produced that number are different in kind.
@@ -93,20 +93,20 @@ non-equivalent survivors:
 | File                                 | Score    | Detected | Survivors |
 | ------------------------------------ | -------- | -------- | --------- |
 | `builtins.ts`                        | 100.00 % | 253      | 0         |
-| `captured.ts`                        | 100.00 % | 95       | 0         |
+| `captured.ts`                        | 100.00 % | 107      | 0         |
 | `config.module-definition.ts`        | 100.00 % | 6        | 0         |
-| `config.module.ts`                   | 100.00 % | 108      | 0         |
-| `config.providers.ts`                | 100.00 % | 67       | 0         |
+| `config.module.ts`                   | 100.00 % | 110      | 0         |
+| `config.providers.ts`                | 100.00 % | 68       | 0         |
 | `config.service.ts`                  | 100.00 % | 38       | 0         |
 | `constraint-message.ts`              | 100.00 % | 43       | 0         |
 | `deep-freeze.ts`                     | 100.00 % | 13       | 0         |
 | `env-validator.ts`                   | 100.00 % | 180      | 0         |
-| `errors.ts`                          | 100.00 % | 104      | 0         |
+| `errors.ts`                          | 100.00 % | 106      | 0         |
 | `host-promise.ts`                    | 100.00 % | 13       | 0         |
 | `option-read.ts`                     | 100.00 % | 15       | 0         |
-| `prototype-accessors.ts`             | 100.00 % | 112      | 0         |
+| `prototype-accessors.ts`             | 100.00 % | 113      | 0         |
 | `report-formatter.ts`                | 100.00 % | 39       | 0         |
-| `source-mapping.ts`                  | 100.00 % | 108      | 0         |
+| `source-mapping.ts`                  | 100.00 % | 112      | 0         |
 | `testing/create-test-config.ts`      | 100.00 % | 112      | 0         |
 | `testing/placeholder-synthesizer.ts` | 100.00 % | 177      | 0         |
 
@@ -771,3 +771,37 @@ Testing static mutants costs time: each one reruns every test that loads its mod
 
 `src/builtins.ts` alone carries 42.8 % of the test executions, and a file is never split across
 shards, so the shard holding it is the slowest.
+
+## Re-run — 2026-12-07 (1.3.2)
+
+The release gate for `v1.3.2`. Command: the `Mutation (full)` workflow, run cold on `main` at
+`c84a9a6` in four shards on hosted runners. Run
+[47827637735](https://github.com/bymaxone/nest-config/actions/runs/47827637735). The aggregate job
+merged the four shard reports, applied `break: 100` to the merged score and ran the inventory check:
+all 1681 unit tests ran in the mutation run, with 15 exempt spec files left out. No file in the
+mutate list changes between `c84a9a6` and the release.
+
+| Metric                      | Value         |
+| --------------------------- | ------------- |
+| **Mutation score**          | **100.00 %**  |
+| Killed                      | 1468          |
+| Surviving mutants           | 0             |
+| Timeout                     | 37            |
+| Ignored                     | 0             |
+| Break threshold             | 100 % -> PASS |
+| CompileError (type-invalid) | 772           |
+| RuntimeError                | 13            |
+| Mutants                     | 2290          |
+
+Score = `1505 / 1505`.
+
+Eleven of the 13 RuntimeError mutants match, by file, mutator and replacement, mutants of the by-hand
+table of 2026-11-27: in `builtins.ts`, `captured.ts` and `env-validator.ts`, at lines that have since
+moved. The other two were applied by hand to `captured.ts` at `c84a9a6` and run against the unit
+tests with plain Jest and one worker, leaving out the same four specs as that table. The unmutated
+tree ran 1997 tests with none failing.
+
+| Mutant                                   | Failing tests, by hand |
+| ---------------------------------------- | ---------------------- |
+| `captured.ts:251` `[key]` -> `[]`        | 4                      |
+| `captured.ts:344` empty body of `append` | 832                    |

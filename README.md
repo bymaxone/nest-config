@@ -401,8 +401,9 @@ satisfy the schema, not replaced by the default. The one thing never taken is wh
 realm supplies, in this realm or another (a variable named `toString`, say, or one planted on
 `Object.prototype`), which is not a value of the source: the first object on the chain that holds the name
 must be the source itself or have a prototype of its own, so a value held only by a parent you built with
-`Object.create(null)` is not read. Any other value held under such a name is validated, and a variable
-named `__proto__` is taken only as a property of the source's own, never as the prototype of the object. The `source` must be an
+`Object.create(null)` is not read. Any other value held under such a name is validated. A variable
+named `__proto__` or `constructor` is taken only as a property of the source's own, because prototypes hold
+those names themselves (`process.env` has one with a `constructor`). The `source` must be an
 object of variables: an array, a `Map`, a `Set`, a function or a primitive is refused with a
 `BymaxConfigValidationError` that describes what was received, never a value. The other keys of the `source`
 are the ones it lists, which is what strict mode reports.

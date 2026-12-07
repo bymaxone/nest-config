@@ -15,6 +15,12 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Fixed
+
+- **An unset variable named `constructor` takes its default.** `process.env`, a class instance and an object built on either have a prototype that holds a `constructor`, which was read as the variable: boot failed with `invalid value (expected: string)`. The name is now read only as a property of the source's own, as `__proto__` already was.
+
+  **Apply to a derived backend:** nothing to do unless a `source` supplies a variable named `constructor` through a parent object or a `Proxy` `get` trap; set it as a property of the source itself.
+
 ## [1.3.2] - 2026-12-07
 
 ### Fixed

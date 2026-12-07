@@ -663,7 +663,8 @@ function ownValue(source: object, name: string): unknown {
  * first object on the chain that holds the name must be the source itself or have a prototype of its own,
  * which finds that root in any realm without comparing against an object of this one, so `toString`,
  * `constructor` and a name planted on `Object.prototype` are not values of the source. Any other value
- * held under such a name is validated. `__proto__` is taken only as a property of the source's own.
+ * held under such a name is validated. `__proto__` and `constructor` are taken only as a property of the
+ * source's own.
  *
  * @param source - The record the host supplied.
  * @param bindings - Every leaf binding of the schema, whose variables are read by name.
@@ -694,9 +695,12 @@ function readSource(
     )
     for (const { variable } of bindings) {
       if (mapHas(read, variable)) continue
-      // `__proto__` is the source's own property or nothing: a parent that holds one is not the host's value.
+      // Prototypes hold these two to name an object's parent and its maker (`process.env` has such a
+      // prototype), so each is the source's own property or nothing.
       const value =
-        variable === '__proto__' ? ownValue(source, variable) : readOption(source, variable)
+        variable === '__proto__' || variable === 'constructor'
+          ? ownValue(source, variable)
+          : readOption(source, variable)
       mapSet(read, variable, value as string | undefined)
     }
     return read

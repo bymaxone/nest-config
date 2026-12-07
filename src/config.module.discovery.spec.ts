@@ -24,6 +24,7 @@ import { BymaxConfigModule } from './config.module'
 import type { BymaxConfigModuleOptions } from './config.options'
 import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from './config.tokens'
 import { defineEnv } from './define-env'
+import { ConfigErrorCode } from './errors'
 
 // The declarations of the two GraphQL packages import optional peers that are not installed, which
 // `skipLibCheck: false` refuses, so they are loaded with the signatures this spec uses.
@@ -170,6 +171,50 @@ describe.each(REGISTRATIONS.slice(1))('the options instance of %s', (_name, regi
       const options = app.get<object>(BYMAX_CONFIG_OPTIONS, { strict: false })
 
       expect(Object.getPrototypeOf(options)).toBeNull()
+      expect(Object.keys(options)).toEqual(['schema', 'source'])
+      expect(Object.getOwnPropertyDescriptor(options, 'constructor')).toEqual({
+        value: Object,
+        writable: false,
+        enumerable: false,
+        configurable: false
+      })
+    })
+  })
+})
+
+/** Options that also carry a `constructor` of the host's own, listed like any other key. */
+const WITH_CONSTRUCTOR = { ...OPTIONS, constructor: 'from the host' }
+
+/** The same keys on an instance of a class, whose keys are not checked against the known options. */
+class HostOptions {
+  public readonly schema = schema
+  public readonly source = { APP_NAME: 'discovered' }
+
+  public constructor() {
+    Object.defineProperty(this, 'constructor', { value: 'from the host', enumerable: true })
+  }
+}
+
+/** The async registration whose factory resolves the given value. */
+function resolving(options: object): DynamicModule {
+  return BymaxConfigModule.forRootAsync({
+    useFactory: () => options as BymaxConfigModuleOptions
+  })
+}
+
+describe('host options that carry a constructor key', () => {
+  it('are refused as an unknown key when they are a plain object', async () => {
+    await expect(withApp([resolving(WITH_CONSTRUCTOR)], [], () => undefined)).rejects.toMatchObject(
+      {
+        issues: [{ path: 'constructor', variable: '(options)', code: ConfigErrorCode.UNKNOWN_KEY }]
+      }
+    )
+  })
+
+  it('do not reach the injected options when they are a class instance', async () => {
+    await withApp([resolving(new HostOptions())], [], (app) => {
+      const options = app.get<object>(BYMAX_CONFIG_OPTIONS, { strict: false })
+
       expect(Object.keys(options)).toEqual(['schema', 'source'])
       expect(Object.getOwnPropertyDescriptor(options, 'constructor')).toEqual({
         value: Object,

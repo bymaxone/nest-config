@@ -2,7 +2,7 @@
  * Integration tests for BymaxConfigModule next to Nest libraries that walk every provider.
  *
  * Layer: integration.
- * Goal: a library that discovers providers reads each instance, the options one among them. Prove that
+ * Goal: a library that discovers providers walks every instance, the options one among them. Prove that
  * a code-first GraphQL (Apollo) application boots and answers a query with `forRoot` and with each
  * `forRootAsync` form, that the scheduler, the event emitter and CQRS register their handlers beside
  * the module, and that the injected options still inherit nothing. GraphQL is the library that fails

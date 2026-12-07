@@ -222,8 +222,8 @@ function readOptionsOf(provider: Provider): Provider {
             guardedResolve('reading what the options factory returned', () => factory(...args))
           )
           const read = readModuleOptions(value as BymaxConfigModuleOptions, 'forRootAsync')
-          // What this factory resolves is a provider instance, and Nest libraries that discover providers
-          // read its `constructor`; `@nestjs/graphql` throws on one that has none.
+          // What this factory resolves is a provider instance, and `@nestjs/graphql` reads the `constructor`
+          // of every provider instance while it starts: it throws on one that has none.
           defineProperty(read, 'constructor', pin(objectIntrinsic))
           return read
         })()

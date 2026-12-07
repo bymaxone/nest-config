@@ -12,7 +12,7 @@ import { Module } from '@nestjs/common'
 import type { DynamicModule, Provider } from '@nestjs/common'
 
 import { assertBuiltinsIntact } from './builtins'
-import { includes, tagged } from './captured'
+import { includes, pin, tagged } from './captured'
 import { ConfigurableModuleClass } from './config.module-definition'
 import type {
   BymaxConfigForRootAsyncOptions,
@@ -25,6 +25,10 @@ import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from './config.tokens'
 import { guarded, guardedResolve } from './env-validator'
 import { ConfigErrorCode, libraryError } from './errors'
 import { bare, hasOption, readOption } from './option-read'
+
+/** Taken when the module loads, so a later replacement is not followed. */
+const defineProperty = Object.defineProperty
+const objectIntrinsic = Object
 
 /**
  * Append items to a possibly-absent module-definition list.
@@ -217,7 +221,11 @@ function readOptionsOf(provider: Provider): Provider {
           const { value } = await tagged(
             guardedResolve('reading what the options factory returned', () => factory(...args))
           )
-          return readModuleOptions(value as BymaxConfigModuleOptions, 'forRootAsync')
+          const read = readModuleOptions(value as BymaxConfigModuleOptions, 'forRootAsync')
+          // What this factory resolves is a provider instance, and Nest libraries that discover providers
+          // read its `constructor`; `@nestjs/graphql` throws on one that has none.
+          defineProperty(read, 'constructor', pin(objectIntrinsic))
+          return read
         })()
       )
   })

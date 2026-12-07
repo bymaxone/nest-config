@@ -322,7 +322,9 @@ row in the options table says, because a source that failed to load must not bec
 The options are read by property access, so an object whose options are accessors, such as a class
 instance, works like a literal. `forRoot` and `forRootAsync` hand the `BYMAX_CONFIG_OPTIONS` token only
 `schema`, `source`, `onValidationError` and `strict`, whichever of `forRoot`, `useFactory`, `useClass` or
-`useExisting` produced them. A plain object that lists a key its entry point does not read is refused with a
+`useExisting` produced them. The object `forRootAsync` hands it has no prototype and one more own key that
+is not enumerable, `constructor`, equal to `Object`: Nest libraries that discover providers read it, and
+`@nestjs/graphql` fails at startup without it. A plain object that lists a key its entry point does not read is refused with a
 `BymaxConfigValidationError` that names the key (code `BYMAX_CONFIG_UNKNOWN_KEY`), so a misspelled `strict`
 cannot leave validation laxer without a word. **Only a plain object is key-checked**: a literal, or an
 object with no prototype. An options object that is not plain, an instance of a class or an object created

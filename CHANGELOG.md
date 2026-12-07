@@ -15,6 +15,10 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Fixed
+
+- **An application with `@nestjs/graphql` boots again when the module is registered with `forRootAsync`.** Since 1.2.25 the options provider resolved to an object with no prototype and so no `constructor`, and GraphQL's discovery of providers threw a `TypeError` at startup, with `useFactory`, `useClass` and `useExisting` alike. The object keeps its null prototype and now has an own `constructor`, equal to `Object`, that is not enumerable, writable or configurable. `forRoot` was not affected.
+
 ## [1.3.1] - 2026-12-02
 
 ### Fixed

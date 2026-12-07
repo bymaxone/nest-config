@@ -32,6 +32,9 @@ allowBuilds:
   '@parcel/watcher': false
   esbuild: true
   unrs-resolver: true
+  # Reached through @apollo/server, a devDependency of the GraphQL boot spec. The
+  # spec sends no usage report, so the install script is not needed.
+  '@apollo/protobufjs': false
 
 # Forced versions for vulnerable transitive dev dependencies. These live here and
 # NOT in package.json: pnpm 11 no longer reads the `pnpm` field of package.json, so
@@ -111,3 +114,9 @@ overrides:
   'minimatch@9': '^11.0.10'
   'minimatch@10': '^11.0.10'
   'minimatch@11': '^11.0.10'
+  # Reached only through @nestjs/graphql and @nestjs/apollo, devDependencies of the
+  # GraphQL boot spec. GHSA-37g9-w4hg-h9qr (high, ws 8.0.0 to 8.22.x), and
+  # GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3 (high, @graphql-tools/utils up to
+  # 12.0.1). Remove each once its parents require at least the floor.
+  'ws@8': '^8.23.0'
+  '@graphql-tools/utils@12': '^12.0.2'

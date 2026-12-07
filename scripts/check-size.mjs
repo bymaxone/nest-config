@@ -28,6 +28,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // when the artifact shrinks.
 //
 // Calibration history (newest first):
+//   - The internal subpath measures 12.16 KiB brotli (12449 bytes): the engine below plus the own `constructor`
+//     given to the options that `forRootAsync` resolves. The budget, 12487 bytes (12.19 KiB), is that
+//     measurement plus 38 bytes.
 //   - The internal subpath measures 12.11 KiB brotli (12400 bytes): the engine below plus the refusal of an
 //     accessor on `Object.prototype` or `Array.prototype` at four points of a validation, the refusal of an
 //     `Array.prototype` that no longer inherits directly from `Object.prototype`, and the copy of the validated
@@ -122,7 +125,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //     real public API lands and the built artifact stabilizes.
 const BUDGETS = [
   { name: 'root (schema, module, service)', path: 'dist/index.mjs', brotli: 5.25 * 1024 },
-  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 12438 },
+  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 12487 },
   { name: 'testing (test doubles)', path: 'dist/testing/index.mjs', brotli: 7 * 1024 }
 ]
 

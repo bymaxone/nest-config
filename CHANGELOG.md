@@ -15,6 +15,8 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-07
+
 ### Fixed
 
 - **An unset variable named `constructor` takes its default.** `process.env`, a class instance and an object built on either have a prototype that holds a `constructor`, which was read as the variable: boot failed with `invalid value (expected: string)`. The name is now read only as a property of the source's own, as `__proto__` already was.
@@ -1348,6 +1350,7 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.18]: https://github.com/bymaxone/nest-config/compare/v1.2.17...v1.2.18
 [1.2.28]: https://github.com/bymaxone/nest-config/compare/v1.2.27...v1.2.28
 [1.2.29]: https://github.com/bymaxone/nest-config/compare/v1.2.28...v1.2.29
+[1.3.3]: https://github.com/bymaxone/nest-config/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/bymaxone/nest-config/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/bymaxone/nest-config/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/bymaxone/nest-config/compare/v1.2.29...v1.3.0
@@ -1360,4 +1363,4 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.3...HEAD

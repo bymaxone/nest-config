@@ -213,3 +213,32 @@ describe('a source variable named __proto__', () => {
     expect(createValidatedConfig({ schema: named, source }).app?.name).toBe('own')
   })
 })
+
+describe('an unset variable named like what a prototype of the source holds', () => {
+  const NAMES = ['constructor', '__proto__', 'toString']
+  const namedBy = (env: string) =>
+    defineEnv({ app: z.object({ name: z.string().default('default-name').meta({ env }) }) })
+  class Variables {}
+
+  it.each(NAMES)('applies the default of %s when the source is process.env', (env) => {
+    expect(createValidatedConfig({ schema: namedBy(env) }).app?.name).toBe('default-name')
+  })
+
+  it.each(NAMES)('applies the default of %s when the source is built on process.env', (env) => {
+    const source = Object.create(process.env) as Record<string, string>
+
+    expect(createValidatedConfig({ schema: namedBy(env), source }).app?.name).toBe('default-name')
+  })
+
+  it.each(NAMES)('applies the default of %s when the source is a class instance', (env) => {
+    const source = new Variables() as Record<string, string>
+
+    expect(createValidatedConfig({ schema: namedBy(env), source }).app?.name).toBe('default-name')
+  })
+
+  it('takes constructor from a source that holds it as a property of its own', () => {
+    const source = Object.assign(new Variables(), { constructor: 'own' }) as never
+
+    expect(createValidatedConfig({ schema: namedBy('constructor'), source }).app?.name).toBe('own')
+  })
+})

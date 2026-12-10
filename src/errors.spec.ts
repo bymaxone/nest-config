@@ -150,6 +150,14 @@ describe('BymaxConfigValidationError construction', () => {
     expect(error).toBeInstanceOf(Error)
     expect(error).toBeInstanceOf(BymaxConfigValidationError)
   })
+
+  it('gives an instance built by a subclass the prototype of the library class', () => {
+    class Subclass extends BymaxConfigValidationError {}
+
+    const error = new Subclass(sampleIssues)
+
+    expect(Object.getPrototypeOf(error)).toBe(BymaxConfigValidationError.prototype)
+  })
 })
 
 describe('BymaxConfigValidationError issue immutability', () => {

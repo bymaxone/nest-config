@@ -37,13 +37,9 @@ jobs:
       inventory: enforce
       # The inventory runs Jest itself, not a package script, so it takes the Node flag from here.
       inventory-node-options: --experimental-vm-modules
-      # The ceiling applies to each shard. 150 is not derived from a hosted shard time, so it is loose
-      # on purpose: a timeout throws away the run's verdict, while a loose ceiling costs only the
-      # minutes a run uses. A ceiling derived from a full run is the larger of 70 and twice its
-      # slowest shard; twice, because another library's full run has taken 1.55 times as long on one
-      # hosted runner as on another.
-      # src/builtins.ts alone, on one local machine at concurrency 2, took 1656 s with
-      # maxTestRunnerReuse 2 (stryker.config.json) and 2857 s without, a ratio of 0.58. It compares
-      # those two settings only.
-      timeout-minutes: 150
+      # The ceiling applies to each shard: the larger of 70 and twice the slowest shard of a full
+      # run, rounded up to a minute. Twice, because another library's full run has taken 1.55 times as
+      # long on one hosted runner as on another.
+      # Measured on run 48560344419 (e126173, 4 shards): the slowest shard job took 3830 s.
+      timeout-minutes: 128
       shards: 4

@@ -12,7 +12,7 @@ reporting process described in [SECURITY.md](./SECURITY.md).
 ## Prerequisites
 
 - Node.js >= 26
-- pnpm 12.28.0, as `packageManager` in `package.json` names it
+- pnpm, at the version `packageManager` in `package.json` names
 
 ## Getting started
 

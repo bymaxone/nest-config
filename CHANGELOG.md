@@ -24,7 +24,7 @@ as the GitHub Release body, so each released version needs a matching
   #### Apply to a derived backend
   1. Run on Node.js 26 or newer.
   2. Upgrade `@nestjs/common` and `@nestjs/core` to `^12.6.0`.
-  3. In a CommonJS TypeScript project, set `module` to `node20` or `nodenext`: under `node16` and `node18` an import of the package is error TS1479.
+  3. A CommonJS TypeScript project on `module` `node16` or `node18` gets error TS1479 on the import: move it to `node20` or `nodenext`.
   4. In a Jest suite, run Jest as `node --experimental-vm-modules node_modules/jest/bin/jest.js`.
   5. Replace any path into `dist/` that names a `.cjs` or `.d.cts` file: import the package by its name or a subpath.
 

@@ -123,8 +123,8 @@ pnpm add @bymax-one/nest-config @nestjs/common @nestjs/core reflect-metadata zod
 | `zod`              | `^4.6.6`   |
 
 The package is ESM only. On Node.js 26 `require()` loads it too, as it does NestJS 12. A Jest suite that
-loads either needs `node --experimental-vm-modules`, and a CommonJS TypeScript project needs `module`
-set to `node20` or `nodenext`: under `node16` and `node18` the import is error TS1479.
+loads either needs `node --experimental-vm-modules`, and a CommonJS TypeScript project on `module`
+`node16` or `node18` gets error TS1479 on the import: use `node20` or `nodenext`.
 
 ## 🚀 Quick Start
 

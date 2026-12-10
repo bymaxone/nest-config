@@ -45,5 +45,8 @@ jobs:
       # on one hosted runner as on another, with the same score, and a 1.5 times margin does not cover
       # that spread. A timeout throws away the week's verdict, while a loose ceiling costs only the
       # minutes a run actually uses.
+      # Restarting the test runner every two mutants (maxTestRunnerReuse in stryker.config.json) does
+      # not use that margin: src/builtins.ts alone measured 1656 s with it and 2857 s without, on one
+      # machine at concurrency 2, a ratio of 0.58.
       timeout-minutes: 70
       shards: 4

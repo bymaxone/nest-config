@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "types": ["node"],
     "skipLibCheck": false
   },
   "exclude": ["node_modules", "dist", "**/*.spec.ts", "**/*.spec.tsx", "test/"]

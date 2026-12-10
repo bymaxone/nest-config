@@ -6,21 +6,18 @@ export default defineConfig({
     'internal/index': 'src/internal/index.ts',
     'testing/index': 'src/testing/index.ts'
   },
-  format: ['esm', 'cjs'],
+  format: ['esm'],
   dts: true,
   tsconfig: 'tsconfig.build.json',
   outDir: 'dist',
-  outExtension: ({ format }) => ({
-    js: format === 'esm' ? '.mjs' : '.cjs'
-  }),
+  outExtension: () => ({ js: '.mjs' }),
   // The package's own subpaths lead the list. Entry points are separate bundles,
   // so a module two of them reach by a relative path is copied into each, and a
   // copied class is a different injection token and a different `instanceof`
   // target. Keeping the specifier external makes the shared runtime a single
-  // bundle both entries import, in CommonJS as well as ESM — which code
-  // splitting could not do, since esbuild splits ESM only.
+  // bundle both entries import.
   external: [/^@bymax-one\/nest-config\//, /^@nestjs\//, 'reflect-metadata', 'zod'],
-  target: 'node24',
+  target: 'node26',
   clean: false,
   splitting: false,
   treeshake: true,

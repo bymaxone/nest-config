@@ -33,6 +33,7 @@ jobs:
   full:
     uses: bymaxone/.github/.github/workflows/mutation-full.yml@v1
     with:
+      node-version: '26'
       inventory: enforce
       # The ceiling applies to each shard. Static mutants are tested, and each one reruns every test
       # that loads its module, so the shard holding src/builtins.ts is the slowest: a file is never

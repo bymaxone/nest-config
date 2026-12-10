@@ -11,8 +11,8 @@ reporting process described in [SECURITY.md](./SECURITY.md).
 
 ## Prerequisites
 
-- Node.js >= 24
-- pnpm 10.8.1 (`corepack enable`)
+- Node.js >= 26
+- pnpm 12.28.0, as `packageManager` in `package.json` names it
 
 ## Getting started
 
@@ -163,7 +163,7 @@ next-line` directive carrying its reason, and `docs/mutation_testing_results.md`
 
    **Then a throwaway consumer installing from the registry**, not from a local
    path: typecheck it under `--module nodenext --strict`, and import from all
-   three subpaths in ESM and CommonJS. Confirm `ConfigService` from the package
+   three subpaths with `import` and `require`. Confirm `ConfigService` from the package
    root is the same object as from `./internal` — a copied class is a different
    injection token, and that is the property no source-level gate can see.
 

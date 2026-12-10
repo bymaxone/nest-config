@@ -3,14 +3,14 @@
  * Dogfood smoke test: validates the published package shape before tagging.
  *
  * What this script validates:
- *   1. Build artifacts exist for every subpath (ESM, CJS, .d.ts)
- *   2. Named exports resolve from ESM for every subpath
- *   3. Named exports resolve from CJS for every subpath
+ *   1. Build artifacts exist for every subpath (the ESM bundle and its .d.ts)
+ *   2. Named exports resolve through `import` for every subpath
+ *   3. Named exports resolve through `require` for every subpath
  *   4. The tarball contains only dist/ + meta files (the listing of `PACKAGE_TARBALL`, or an
  *      `npm pack` of the working tree without it)
  *   5. A minimal consumer, scaffolded in an OS temp dir, installs the tarball via a `file:`
- *      dependency, with `--ignore-scripts`, and resolves every subpath from both ESM and CJS
- *      through the published `exports` map
+ *      dependency, with `--ignore-scripts`, and resolves every subpath with both `import`
+ *      and `require` through the published `exports` map
  *
  * Exit codes:
  *   0: all assertions pass
@@ -48,7 +48,7 @@ if (TARBALL !== '') {
 }
 
 // The subpaths this package publishes, kept in sync with package.json "exports".
-const SUBPATHS = ['.', './testing']
+const SUBPATHS = ['.', './testing', './internal']
 
 // Named runtime exports each subpath must resolve to. Type-only exports are
 // erased in the emitted JS and so are intentionally absent here; the structural
@@ -65,7 +65,8 @@ const EXPECTED_EXPORTS = {
     'ConfigErrorCode',
     'resolveSourceNames'
   ],
-  './testing': ['createTestConfig', 'configTestingModule']
+  './testing': ['createTestConfig', 'configTestingModule'],
+  './internal': ['BymaxConfigModule', 'ConfigService', 'BYMAX_CONFIG', 'BymaxConfigValidationError']
 }
 
 const ALLOWED_TARBALL_PATHS = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/']
@@ -92,12 +93,8 @@ function specifierFor(subpath) {
 }
 
 /**
- * Resolve a subpath's artifacts from the `exports` map as declared.
- *
- * `types` is declared per condition — `import` resolves `.d.ts`, `require`
- * resolves `.d.cts` — so a CommonJS consumer lands on declarations for the right
- * module format. Reading both is what makes this check notice a `.d.cts` that was
- * never emitted, which is the half a single shared `types` entry used to hide.
+ * Resolve a subpath's artifacts from the `exports` map as declared: one declaration file under
+ * `types` and one ESM bundle under `default`, which serves `import` and `require` alike.
  */
 function distArtifactsFor(subpath) {
   const entry = pkg.exports[subpath]
@@ -113,25 +110,20 @@ function distArtifactsFor(subpath) {
     }
     return value.replace(/^\.\//, '')
   }
-  if (entry === undefined || entry.import === undefined || entry.require === undefined) {
+  if (entry === undefined) {
     console.error(
-      `Missing exports entry for "${subpath}": expected per-condition "import" and "require" objects.`
+      `Missing exports entry for "${subpath}": expected an object with "types" and "default".`
     )
     process.exit(2)
   }
-  return {
-    esmTypes: strip(entry.import.types, 'import.types'),
-    cjsTypes: strip(entry.require.types, 'require.types'),
-    esm: strip(entry.import.default, 'import.default'),
-    cjs: strip(entry.require.default, 'require.default')
-  }
+  return { types: strip(entry.types, 'types'), esm: strip(entry.default, 'default') }
 }
 
 function checkBuildArtifacts() {
   section('1. Build artifacts')
   for (const subpath of SUBPATHS) {
-    const { esmTypes, cjsTypes, esm, cjs } = distArtifactsFor(subpath)
-    for (const f of [esmTypes, cjsTypes, esm, cjs]) {
+    const { types, esm } = distArtifactsFor(subpath)
+    for (const f of [types, esm]) {
       const abs = resolve(packageRoot, f)
       if (!existsSync(abs)) {
         console.error(`Missing build artifact: ${f}. Run "pnpm build" first.`)
@@ -144,10 +136,10 @@ function checkBuildArtifacts() {
 
 async function checkNamedExports() {
   for (const subpath of SUBPATHS) {
-    const { esm, cjs } = distArtifactsFor(subpath)
+    const { esm } = distArtifactsFor(subpath)
     const expected = EXPECTED_EXPORTS[subpath]
 
-    section(`2. ESM named exports: ${subpath}`)
+    section(`2. Named exports through import: ${subpath}`)
     const esmModule = await import(resolve(packageRoot, esm))
     for (const name of expected) {
       if (name in esmModule) pass(`export ${name}`)
@@ -155,11 +147,11 @@ async function checkNamedExports() {
     }
     if (expected.length === 0) pass('no named exports declared yet')
 
-    section(`3. CJS named exports: ${subpath}`)
-    const cjsModule = require(resolve(packageRoot, cjs))
+    section(`3. Named exports through require: ${subpath}`)
+    const requiredModule = require(resolve(packageRoot, esm))
     for (const name of expected) {
-      if (name in cjsModule) pass(`cjs export ${name}`)
-      else fail(`Missing CJS export: ${name}`)
+      if (name in requiredModule) pass(`required export ${name}`)
+      else fail(`Missing export through require: ${name}`)
     }
     if (expected.length === 0) pass('no named exports declared yet')
   }
@@ -214,28 +206,28 @@ function scaffoldConsumer(tarballPath) {
 }
 
 function checkConsumerResolution() {
-  const esmScript = SUBPATHS.map((s) => `import(${JSON.stringify(specifierFor(s))})`)
-  const esmProbe = [
-    `Promise.all([${esmScript.join(', ')}])`,
+  const importCalls = SUBPATHS.map((s) => `import(${JSON.stringify(specifierFor(s))})`)
+  const importProbe = [
+    `Promise.all([${importCalls.join(', ')}])`,
     '.then(() => process.exit(0))',
     '.catch((e) => { console.error(e); process.exit(5) })'
   ].join('')
-  const esmResult = spawnSync('node', ['--input-type=module', '-e', esmProbe], {
+  const importResult = spawnSync('node', ['--input-type=module', '-e', importProbe], {
     cwd: consumerDir,
     encoding: 'utf8',
     timeout: 30_000
   })
-  if (esmResult.status === 0) pass('ESM specifiers resolve via exports map from consumer cwd')
-  else fail(`Consumer ESM import failed (code ${esmResult.status}): ${esmResult.stderr}`)
+  if (importResult.status === 0) pass('Specifiers resolve through import from consumer cwd')
+  else fail(`Consumer import failed (code ${importResult.status}): ${importResult.stderr}`)
 
-  const cjsLines = SUBPATHS.map((s) => `require(${JSON.stringify(specifierFor(s))})`).join('\n')
-  const cjsResult = spawnSync('node', ['--input-type=commonjs', '-e', cjsLines], {
+  const requireLines = SUBPATHS.map((s) => `require(${JSON.stringify(specifierFor(s))})`).join('\n')
+  const requireResult = spawnSync('node', ['--input-type=commonjs', '-e', requireLines], {
     cwd: consumerDir,
     encoding: 'utf8',
     timeout: 30_000
   })
-  if (cjsResult.status === 0) pass('CJS specifiers resolve via exports map from consumer cwd')
-  else fail(`Consumer CJS require failed (code ${cjsResult.status}): ${cjsResult.stderr}`)
+  if (requireResult.status === 0) pass('Specifiers resolve through require from consumer cwd')
+  else fail(`Consumer require failed (code ${requireResult.status}): ${requireResult.stderr}`)
 }
 
 function checkConsumerInstall() {

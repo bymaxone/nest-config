@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `@bymax-one/nest-config` is a **published library**: the typed and validated environment
-configuration entry point for NestJS 11 applications, built on Zod v4. It validates the process
+configuration entry point for NestJS 12 applications, built on Zod v4. It validates the process
 environment exactly once at bootstrap, aggregates every violation into a single error, and hands
 the DI container a deep-frozen configuration object. Anything merged here reaches consumers as an
 npm release, so the public surface and the error output are the two things a change is most likely

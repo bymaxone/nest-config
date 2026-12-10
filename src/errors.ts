@@ -331,7 +331,7 @@ export class BymaxConfigValidationError extends Error {
       })
     )
     // Restore the prototype chain so `instanceof` holds across transpilation
-    // targets and ESM/CJS realm boundaries.
+    // targets.
     setPrototype(this, BymaxConfigValidationError.prototype)
   }
 }

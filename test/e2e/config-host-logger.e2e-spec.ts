@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
-const DIST = resolve(__dirname, '..', '..', 'dist', 'index.cjs')
+const DIST = resolve(__dirname, '..', '..', 'dist', 'index.mjs')
 
 /**
  * The child: boots an invalid configuration with a host logger installed through Nest's own

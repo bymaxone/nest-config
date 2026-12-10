@@ -85,8 +85,8 @@ minimal.
   synthesizes from the schema and your overrides, so a test never passes because a variable
   happened to be set on the machine
 - ✅ **One class identity** — the module and its testing entry share a single `./internal`
-  bundle, so `ConfigService` is the same injection token from either, in ESM and CommonJS
-- ✅ **Dual-format output** — ESM + CJS with declarations for each format, verified against
+  bundle, so `ConfigService` is the same injection token from either, loaded with `import` or `require`
+- ✅ **ESM-only output** — one ESM bundle and one declaration file per subpath, verified against
   the packed tarball on every run
 - ✅ **Typed end to end** — TypeScript `strict` with `exactOptionalPropertyTypes` and
   `noUncheckedIndexedAccess`; zero `any`
@@ -104,8 +104,7 @@ minimal.
 `.` and `./testing` are separate bundles, and a module reached from both by a
 relative path would be _copied_ into each — a copied class is a different injection
 token and a different `instanceof` target. `./internal` is the one bundle they both
-import by package specifier, which is what gives `ConfigService` a single identity in
-ESM and CommonJS alike.
+import by package specifier, which is what gives `ConfigService` a single identity.
 
 ### Install
 
@@ -117,11 +116,16 @@ pnpm add @bymax-one/nest-config @nestjs/common @nestjs/core reflect-metadata zod
 
 | Package            | Version    |
 | ------------------ | ---------- |
-| Node.js            | `>=24.0.0` |
-| `@nestjs/common`   | `^11.0.16` |
-| `@nestjs/core`     | `^11.1.18` |
+| Node.js            | `>=26.0.0` |
+| `@nestjs/common`   | `^12.6.0`  |
+| `@nestjs/core`     | `^12.6.0`  |
 | `reflect-metadata` | `^0.2.0`   |
 | `zod`              | `^4.6.6`   |
+
+The package is ESM only. On Node.js 26 `require()` loads it too, as it does NestJS 12. A Jest suite that
+loads either needs `node --experimental-vm-modules`, and a CommonJS one also Jest 30.4 or newer. A CommonJS
+TypeScript project on `module` `node16` or `node18` gets error TS1479 on the import: use `nodenext`
+(TypeScript 5.8 or newer) or `node20` (5.9 or newer).
 
 ## 🚀 Quick Start
 
@@ -384,8 +388,8 @@ The module, the config provider and an options provider that carries a factory, 
 
 Three edges of the same rule. A hook that rethrows a library error it caught from another validation
 does not pass that error through: the boot fails with its own validation error, with the hook's error
-as `cause`, like any error of a hook. A library error that crosses the CommonJS and the ESM copies of
-the package is treated as one you built, since the two copies are two classes with two markers: it is
+as `cause`, like any error of a hook. A library error that crosses two installed copies of
+the package is treated as one you built, since each copy records only the errors it raised: it is
 wrapped, with the original as `cause`. And `ConfigService.get` and `has` call `toString` on the path you
 pass, so a path whose `toString` throws throws that error as it is, the error of your own call;
 `getAll()` returns the object the service was given, which in a module is the deep-frozen root.
@@ -785,14 +789,14 @@ Each item names what goes wrong and the fix. The sections linked from it hold th
 
 ## 🧱 Tech Stack
 
-- **Runtime:** Node.js 24+
-- **Framework:** NestJS 11 (`ConfigurableModuleBuilder`, `@Global()`, `Symbol()` tokens)
+- **Runtime:** Node.js 26+
+- **Framework:** NestJS 12 (`ConfigurableModuleBuilder`, `@Global()`, `Symbol()` tokens)
 - **Validation:** Zod `^4.6.6` (peer) — the schema language, the coercion and the error source
-- **Build:** tsup — ESM + CJS per subpath, with `.d.ts` _and_ `.d.cts` declarations,
+- **Build:** tsup — ESM only, with a `.d.ts` declaration per subpath,
   and one shared `./internal` bundle so the module and its testing entry point hold
   a single class identity
 - **Tests:** Jest + Stryker (mutation)
-- **TypeScript:** 5.x strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`
+- **TypeScript:** 7 strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), zero `any`
 
 ---
 

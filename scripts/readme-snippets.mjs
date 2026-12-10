@@ -215,7 +215,6 @@ function scaffoldConsumer() {
         compilerOptions: {
           noEmit: true,
           rootDir: '..',
-          baseUrl: '.',
           paths: {},
           noUnusedLocals: true,
           noUnusedParameters: true,

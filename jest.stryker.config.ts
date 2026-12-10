@@ -1,6 +1,6 @@
 import type { Config } from 'jest'
 
-// Explicit `.ts` extension: Stryker loads this config in its sandbox under Node 24,
+// Explicit `.ts` extension: Stryker loads this config in its sandbox under Node 26,
 // where native-TS ESM requires the extension on relative imports (an extensionless
 // './jest.config' throws ERR_MODULE_NOT_FOUND and aborts the whole mutation run).
 import base from './jest.config.ts'
@@ -19,6 +19,9 @@ import base from './jest.config.ts'
 const config: Config = {
   ...base,
   testEnvironment: '@stryker-mutator/jest-runner/jest-env/node',
+  // A stalled watchman cookie can outlast the mutant's time limit, and Stryker counts a Timeout as
+  // detected without any assertion having failed.
+  watchman: false,
   // `check-api-surface.spec.ts`, `check-file-length.spec.ts`, `mutate-const-tables.spec.ts` and
   // `strip-bundle-comments.spec.ts` run a repository script on
   // fixture directories and touch no code in `src`, so they kill no mutant; `pnpm test` still

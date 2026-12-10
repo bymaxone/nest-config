@@ -447,3 +447,24 @@ describe('the provider that validates the environment, with a built-in replaced'
     ])
   })
 })
+
+describe('a built-in replaced before createValidatedConfig is called', () => {
+  it('refuses the call before any option is read', () => {
+    let reads = 0
+    const options = {
+      get schema() {
+        reads += 1
+        return schema
+      },
+      source: {}
+    }
+
+    const call = (): unknown =>
+      withReplaced(Number, 'isInteger', sameBehaviour(Number, 'isInteger'), () =>
+        createValidatedConfig(options)
+      )
+
+    expect(call).toThrow('1 of the built-ins the library calls were replaced after it loaded')
+    expect(reads).toBe(0)
+  })
+})

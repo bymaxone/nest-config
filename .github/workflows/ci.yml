@@ -27,13 +27,16 @@ jobs:
   ci:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
+      node-version: '26'
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all
       # Typecheck and unit tests again with each named peer at the lowest version its declared
       # range admits, so the declared floor is a version the suite has run against.
-      peer-floor: zod
+      peer-floor: zod @nestjs/common @nestjs/core
       run-mutation: true
       mutation-inventory: enforce
+      # The inventory runs Jest itself, not a package script, so it takes the Node flag from here.
+      mutation-inventory-node-options: --experimental-vm-modules
       mutation-dispatch: true
       mutation-source-globs: '^(src/)'
       # The per-push run is incremental and finishes in minutes.
@@ -69,6 +72,8 @@ jobs:
           # The length check compares a pull request's baseline with its base branch's.
           fetch-depth: 0
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: TruffleHog runs the release its pin names
         run: pnpm check:trufflehog-version
       - name: Mutation directives parse and carry their reason
@@ -135,19 +140,19 @@ jobs:
       - name: Build all subpaths
         run: pnpm build
       - name: Verify build output integrity
-        # Confirms every declared subpath produced both ESM and CJS bundles plus
-        # type declarations. A missing artifact here indicates a tsup
+        # Confirms every declared subpath produced its ESM bundle and its type
+        # declarations. A missing artifact here indicates a tsup
         # misconfiguration that would ship a broken package to npm.
         run: |
           for subpath in index internal/index testing/index; do
-            for ext in mjs cjs d.ts d.cts; do
+            for ext in mjs d.ts; do
               if [ ! -f "dist/$subpath.$ext" ]; then
                 echo "Missing dist/$subpath.$ext"
                 exit 1
               fi
             done
           done
-          echo "Every entry point produced ESM + CJS + .d.ts + .d.cts"
+          echo "Every entry point produced ESM + .d.ts"
       - name: Verify published type resolution
         # A source-level typecheck compiles `src`, so it cannot catch a broken
         # `exports` map: a consumer resolving through the packed tarball may still
@@ -162,8 +167,8 @@ jobs:
         # history fetched above provides.
         run: pnpm check:published
       - name: Consumer runtime
-        # The only gate that boots NestJS against the packed tarball, in ESM and
-        # in CommonJS. Entry points are separate bundles, so a module both reach
+        # The only gate that boots NestJS against the packed tarball, through
+        # `import` and through `require`. Entry points are separate bundles, so a module both reach
         # by a relative path is copied into each, and a copied class is a
         # different injection token — invisible to every source-based gate.
         run: pnpm check:runtime
@@ -182,6 +187,8 @@ jobs:
           # not stay in the repository's git configuration for them to read.
           persist-credentials: false
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Build all subpaths
         # The e2e suite resolves through dist/, never src/ aliases, so it proves
         # the shipped bundle rather than the source tree.

@@ -3,6 +3,9 @@
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/jest-runner", "@stryker-mutator/typescript-checker"],
   "testRunner": "jest",
+  "testRunnerNodeArgs": ["--experimental-vm-modules"],
+  "maxTestRunnerReuse_comment": "Jest's VM modules mode retains heap between runs, and a runner stalled in garbage collection is recorded as a Timeout, which counts as detected.",
+  "maxTestRunnerReuse": 2,
   "coverageAnalysis": "perTest",
   "jest": {
     "projectType": "custom",

@@ -15,6 +15,19 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
+### Changed
+
+- **Breaking: Node.js 26, NestJS 12 and an ESM-only package.** `engines` is `>=26.0.0`, and the `@nestjs/common` and `@nestjs/core` peers are `^12.6.0`. Node.js 24 and 25 and NestJS 11 are no longer supported. The CommonJS build is gone: no `.cjs` bundle, no `.d.cts` declaration and no `module` field, and each subpath's `exports` entry is `types` and `default`. On Node.js 26 `require()` loads the same ESM file `import` does.
+
+  #### Apply to a derived backend
+  1. Run on Node.js 26 or newer.
+  2. Upgrade `@nestjs/common` and `@nestjs/core` to `^12.6.0`.
+  3. A CommonJS TypeScript project on `module` `node16` or `node18` gets error TS1479 on the import: move it to `nodenext` (TypeScript 5.8 or newer) or `node20` (5.9 or newer).
+  4. In a Jest suite, run Jest as `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a CommonJS suite also needs Jest 30.4 or newer.
+  5. Replace any path into `dist/` that names a `.cjs` or `.d.cts` file: import the package by its name or a subpath.
+
 ## [1.3.3] - 2026-12-07
 
 ### Fixed
@@ -1350,6 +1363,7 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.18]: https://github.com/bymaxone/nest-config/compare/v1.2.17...v1.2.18
 [1.2.28]: https://github.com/bymaxone/nest-config/compare/v1.2.27...v1.2.28
 [1.2.29]: https://github.com/bymaxone/nest-config/compare/v1.2.28...v1.2.29
+[1.4.0]: https://github.com/bymaxone/nest-config/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/bymaxone/nest-config/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/bymaxone/nest-config/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/bymaxone/nest-config/compare/v1.3.0...v1.3.1
@@ -1363,4 +1377,4 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.4.0...HEAD

@@ -3,7 +3,7 @@
  *
  * Layer: e2e.
  * Goal: prove, against the BUILT package, that an error the testing entry point raises is recognised
- * by the root entry's guards and the other way round, in CommonJS here and in ESM in a child process,
+ * by the root entry's guards and the other way round, loaded by Jest here and by `import` in a child process,
  * because the marker is shared by the entry points through one bundle. An error a host builds itself
  * from the same public class is refused with it as the cause, in both.
  * Mocks: none. Exercises `@nestjs/testing` and the built artifacts.
@@ -42,7 +42,7 @@ function thrownBy(run: () => unknown): unknown {
   throw new Error('the call was expected to throw')
 }
 
-describe('the marker of the errors the library raises (built package, CommonJS)', () => {
+describe('the marker of the errors the library raises (built package, loaded by Jest)', () => {
   it('lets an error raised by the testing entry pass through a guard of the root entry unchanged', async () => {
     let raised: unknown
     const rejection = await compileRejection(() => {
@@ -99,7 +99,7 @@ describe('the marker of the errors the library raises (built package, CommonJS)'
   })
 })
 
-describe('the marker of the errors the library raises (built package, ESM)', () => {
+describe('the marker of the errors the library raises (built package, import)', () => {
   /** The child: the same three checks, through `dist/*.mjs`, printed as booleans. */
   const CHILD = `
 import { Test } from '@nestjs/testing'

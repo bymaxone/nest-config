@@ -11,8 +11,8 @@ reporting process described in [SECURITY.md](./SECURITY.md).
 
 ## Prerequisites
 
-- Node.js >= 24
-- pnpm 10.8.1 (`corepack enable`)
+- Node.js >= 26
+- pnpm, at the version `packageManager` in `package.json` names
 
 ## Getting started
 
@@ -43,7 +43,7 @@ All of the following must pass:
 - **Lint**: ESLint (zero `any`, import order, security rules)
 - **Format**: Prettier over every file it can parse that neither `.gitignore` nor `.prettierignore` excludes
 - **Coverage**: 100% statements / branches / functions / lines
-- **Build**: tsup produces ESM + CJS + `.d.ts` for every subpath
+- **Build**: tsup produces ESM + `.d.ts` for every subpath
 - **Size**: every subpath stays within the budget in `scripts/check-size.mjs`
 
 Mutation testing is a release gate, never run on every PR: a cold run at 100 % on
@@ -163,7 +163,7 @@ next-line` directive carrying its reason, and `docs/mutation_testing_results.md`
 
    **Then a throwaway consumer installing from the registry**, not from a local
    path: typecheck it under `--module nodenext --strict`, and import from all
-   three subpaths in ESM and CommonJS. Confirm `ConfigService` from the package
+   three subpaths with `import` and `require`. Confirm `ConfigService` from the package
    root is the same object as from `./internal` — a copied class is a different
    injection token, and that is the property no source-level gate can see.
 

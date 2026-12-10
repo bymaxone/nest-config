@@ -13,8 +13,7 @@
  * from the package root failed with `UnknownElementException`, which is the flow
  * `configTestingModule`'s own documentation describes. Owning the shared graph
  * in one bundle that both entry points import by package specifier gives it a
- * single identity in ESM and CommonJS alike — which code splitting alone could
- * not, since esbuild splits ESM only.
+ * single identity.
  */
 
 // The module and the tokens it provides — classes and symbols, and therefore

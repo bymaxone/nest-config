@@ -3,8 +3,8 @@
  * Consumer runtime gate.
  *
  * Every other gate reads the source or the type declarations. This one packs the
- * tarball, lays it out the way npm would, and boots NestJS against it — in ESM
- * and in CommonJS — because a defect in how the entry points are *bundled* is
+ * tarball, lays it out the way npm would, and boots NestJS against it — through
+ * `import` and through `require` — because a defect in how the entry points are *bundled* is
  * invisible to all of them.
  *
  * What it proves: a consumer can register `configTestingModule()` from
@@ -63,13 +63,16 @@ const ROOT_EXPORTS = [
 /** Values the testing subpath must expose. */
 const TESTING_EXPORTS = ['createTestConfig', 'configTestingModule']
 
+/** Values the internal subpath must expose for the other two to build on. */
+const INTERNAL_EXPORTS = ['BymaxConfigModule', 'ConfigService', 'BYMAX_CONFIG']
+
 /** Tokens the testing module has to provide under the root's identities. */
 const RESOLVED_TOKENS = ['ConfigService', 'BYMAX_CONFIG']
 
 /**
  * The probe, identical in both formats. Only the bindings it opens with differ,
  * which is the point: the same assertions have to hold under `import` and under
- * `require`, and only running both can show that they do.
+ * `require` of the one ESM build, and only running both can show that they do.
  */
 const probeBody = `
 const failures = []
@@ -79,6 +82,8 @@ const absentRoot = missing(root, ${JSON.stringify(ROOT_EXPORTS)})
 if (absentRoot) failures.push('root does not export: ' + absentRoot)
 const absentTesting = missing(testing, ${JSON.stringify(TESTING_EXPORTS)})
 if (absentTesting) failures.push('./testing does not export: ' + absentTesting)
+const absentInternal = missing(internal, ${JSON.stringify(INTERNAL_EXPORTS)})
+if (absentInternal) failures.push('./internal does not export: ' + absentInternal)
 
 const main = async () => {
   const schema = root.defineEnv({ server: z.object({ port: z.coerce.number().default(3000) }) })
@@ -140,20 +145,22 @@ main().catch((error) => {
 })
 `
 
-const esmProbe = `import 'reflect-metadata'
+const importProbe = `import 'reflect-metadata'
 import { Test } from '@nestjs/testing'
 import { z } from 'zod'
 import * as root from '${packageName}'
 import * as testing from '${packageName}/testing'
-const FORMAT = 'ESM'
+import * as internal from '${packageName}/internal'
+const FORMAT = 'import'
 ${probeBody}`
 
-const cjsProbe = `require('reflect-metadata')
+const requireProbe = `require('reflect-metadata')
 const { Test } = require('@nestjs/testing')
 const { z } = require('zod')
 const root = require('${packageName}')
 const testing = require('${packageName}/testing')
-const FORMAT = 'CJS'
+const internal = require('${packageName}/internal')
+const FORMAT = 'require'
 ${probeBody}`
 
 function run(command, args, options = {}) {
@@ -216,8 +223,8 @@ try {
     join(consumerDir, 'package.json'),
     `${JSON.stringify({ name: 'consumer-runtime-check', private: true, version: '0.0.0', type: 'module' }, null, 2)}\n`
   )
-  writeFileSync(join(consumerDir, 'probe.mjs'), esmProbe)
-  writeFileSync(join(consumerDir, 'probe.cjs'), cjsProbe)
+  writeFileSync(join(consumerDir, 'probe.mjs'), importProbe)
+  writeFileSync(join(consumerDir, 'probe.cjs'), requireProbe)
 
   for (const probe of ['probe.mjs', 'probe.cjs']) {
     try {
@@ -242,4 +249,4 @@ if (failed) {
   process.exit(1)
 }
 
-console.log('✓ Entry points share one runtime in ESM and CommonJS.')
+console.log('✓ Entry points share one runtime under import and require.')

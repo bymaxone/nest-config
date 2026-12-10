@@ -35,6 +35,8 @@ jobs:
       peer-floor: zod @nestjs/common @nestjs/core
       run-mutation: true
       mutation-inventory: enforce
+      # The inventory runs Jest itself, not a package script, so it takes the Node flag from here.
+      mutation-inventory-node-options: --experimental-vm-modules
       mutation-dispatch: true
       mutation-source-globs: '^(src/)'
       # The per-push run is incremental and finishes in minutes.

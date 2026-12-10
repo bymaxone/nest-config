@@ -43,7 +43,7 @@ All of the following must pass:
 - **Lint**: ESLint (zero `any`, import order, security rules)
 - **Format**: Prettier over every file it can parse that neither `.gitignore` nor `.prettierignore` excludes
 - **Coverage**: 100% statements / branches / functions / lines
-- **Build**: tsup produces ESM + CJS + `.d.ts` for every subpath
+- **Build**: tsup produces ESM + `.d.ts` for every subpath
 - **Size**: every subpath stays within the budget in `scripts/check-size.mjs`
 
 Mutation testing is a release gate, never run on every PR: a cold run at 100 % on

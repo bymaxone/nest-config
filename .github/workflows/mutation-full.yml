@@ -35,6 +35,8 @@ jobs:
     with:
       node-version: '26'
       inventory: enforce
+      # The inventory runs Jest itself, not a package script, so it takes the Node flag from here.
+      inventory-node-options: --experimental-vm-modules
       # The ceiling applies to each shard. Static mutants are tested, and each one reruns every test
       # that loads its module, so the shard holding src/builtins.ts is the slowest: a file is never
       # split, and that file alone carries over 40 % of the test executions. The slowest shard of run

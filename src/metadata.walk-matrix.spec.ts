@@ -76,7 +76,10 @@ const SCATTERED: ReadonlyArray<readonly [string, Slot]> = [
   ['array', (inner) => z.array(inner)],
   ['record', (inner) => z.record(z.string(), inner)],
   ['tuple', (inner) => z.tuple([inner])],
-  ['map', (inner) => z.map(z.string(), inner)],
+  ['tuple rest', (inner) => z.tuple([z.string()], inner)],
+  ['record key', (inner) => z.record(inner as z.ZodString, z.string())],
+  ['map key', (inner) => z.map(inner, z.string())],
+  ['map value', (inner) => z.map(z.string(), inner)],
   ['set', (inner) => z.set(inner)],
   ['template literal', (inner) => z.templateLiteral([inner as z.ZodString, '-x'])],
   ['lazy', (inner) => z.lazy(() => inner)],
@@ -193,6 +196,30 @@ describe('what the walk reads of author-supplied code', () => {
 
     expect(bootError(schema, { DB_PASS: 'x' })).toBeUndefined()
     expect(reads).toBe(0)
+  })
+
+  it.each([
+    ['the key of a Map', (held: unknown) => new Map([[held, 'x']])],
+    ['the value of a Map', (held: unknown) => new Map([['x', held]])],
+    ['an entry of a Set', (held: unknown) => new Set([held])],
+    ['a Set inside a Map', (held: unknown) => new Map([['x', new Set([held])]])]
+  ])('refuses a secret schema held as %s among a check parameters', (_label, holding) => {
+    /**
+     * Collection entries.
+     *
+     * A `Map` or a `Set` keeps its entries outside its own properties. A secret schema among them
+     * cannot be assigned to a leaf, so the boot refuses it as it does one under any other key.
+     */
+    const params = holding(z.string().meta({ secret: true }))
+    const leaf = z.string().refine(() => true, { params: { params } })
+    const schema = defineEnv({ db: z.object({ pass: leaf }) })
+
+    const issue = bootError(schema, { DB_PASS: SENTINEL })?.issues.find(
+      (candidate) => candidate.path === 'db.pass'
+    )
+
+    expect(issue?.message).toContain('meta({ secret })')
+    expect(issue?.message).not.toContain(SENTINEL)
   })
 
   it('turns a lazy schema whose getter throws into a refusal that names the path', () => {

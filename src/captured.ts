@@ -62,6 +62,8 @@ const mapSetOf = Map.prototype.set
 const mapGetOf = Map.prototype.get
 const mapHasOf = Map.prototype.has
 const mapKeysOf = Map.prototype.keys
+const mapForEachOf = Map.prototype.forEach
+const setForEachOf = Set.prototype.forEach
 /** Stands in for the iterator step when `Map.prototype.keys` was already replaced before this module loaded. */
 function mapIteratorUnavailable(): never {
   throw new TypeError(
@@ -289,6 +291,35 @@ export function mapKeys<TKey, TValue>(map: ReadonlyMap<TKey, TValue>): TKey[] {
     if (step.done === true) return keys
     append(keys, step.value)
   }
+}
+
+/**
+ * The keys and values of a map, without the live `forEach`.
+ *
+ * @param map - The map.
+ * @returns A new array holding each key followed by its value.
+ */
+export function mapContents(map: ReadonlyMap<unknown, unknown>): unknown[] {
+  const contents: unknown[] = []
+  apply(mapForEachOf, map, [
+    (value: unknown, key: unknown): void => {
+      append(contents, key)
+      append(contents, value)
+    }
+  ])
+  return contents
+}
+
+/**
+ * The entries of a set, without the live `forEach`.
+ *
+ * @param set - The set.
+ * @returns A new array of the entries.
+ */
+export function setContents(set: ReadonlySet<unknown>): unknown[] {
+  const contents: unknown[] = []
+  apply(setForEachOf, set, [(value: unknown): void => append(contents, value)])
+  return contents
 }
 
 /**

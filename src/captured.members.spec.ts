@@ -1,5 +1,5 @@
 /**
- * Unit tests for the member lookup that runs no getter and for the read-only set.
+ * Unit tests for the member lookup that runs no getter, the read-only set and the collection reads.
  *
  * Layer: unit.
  * Goal: prove that a member is found on a prototype below `Object.prototype` and never on it, and
@@ -7,7 +7,7 @@
  * Mocks: none.
  */
 
-import { inheritedMemberOf, lockedSet } from './captured'
+import { inheritedMemberOf, lockedSet, mapContents, setContents } from './captured'
 
 describe('inheritedMemberOf', () => {
   it('finds a member defined two prototypes up', () => {
@@ -61,5 +61,40 @@ describe('lockedSet', () => {
       new TypeError('This set is read-only')
     )
     expect([...set]).toEqual(['a', 'b'])
+  })
+})
+
+describe('mapContents and setContents', () => {
+  it('list each key with its value, and each entry, in insertion order', () => {
+    /**
+     * The shape of the result.
+     *
+     * The keys of a map are listed as well as its values, since either one can hold an object.
+     */
+    const map = new Map([
+      ['a', 1],
+      ['b', 2]
+    ])
+
+    expect(mapContents(map)).toEqual(['a', 1, 'b', 2])
+    expect(setContents(new Set(['c', 'd']))).toEqual(['c', 'd'])
+  })
+
+  it('do not consult a forEach replaced after the module loaded', () => {
+    /**
+     * Captured iteration.
+     *
+     * A replacement on the prototype that visits nothing does not hide an entry.
+     */
+    const map = new Map([['a', 1]])
+    const set = new Set(['b'])
+    const forMap = jest.spyOn(Map.prototype, 'forEach').mockImplementation(() => undefined)
+    const forSet = jest.spyOn(Set.prototype, 'forEach').mockImplementation(() => undefined)
+
+    const read = [mapContents(map), setContents(set)]
+    forMap.mockRestore()
+    forSet.mockRestore()
+
+    expect(read).toEqual([['a', 1], ['b']])
   })
 })

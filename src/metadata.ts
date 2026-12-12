@@ -12,7 +12,19 @@
  * @layer Utility
  */
 
-import { append, dataValueOf, includes, inheritedMemberOf, mapGet, mapOf, mapSet } from './captured'
+import { types } from 'node:util'
+
+import {
+  append,
+  dataValueOf,
+  includes,
+  inheritedMemberOf,
+  mapContents,
+  mapGet,
+  mapOf,
+  mapSet,
+  setContents
+} from './captured'
 import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
@@ -140,6 +152,9 @@ function isNode(value: unknown): value is OverrideNode {
 
 /** The own keys of an object, symbols included. */
 const ownKeys = Reflect.ownKeys
+
+const isMapValue = types.isMap
+const isSetValue = types.isSet
 
 /** What a vertex of the walk is: a node of the leaf's own chain, any other node, or a plain object. */
 type Kind = 'own' | 'held' | 'data' | 'read'
@@ -273,8 +288,21 @@ function nodeEdges(node: OverrideNode, own: boolean): Edge[] {
 }
 
 /**
- * The edges out of a plain object: every value it holds, under any key, symbols included. Only data
- * properties are read, so none of the object's accessors runs, unless the object is read through.
+ * What a collection holds outside its own properties: the keys and values of a `Map`, the entries of
+ * a `Set`. Nothing else has any.
+ *
+ * @param value - The object.
+ * @returns The entries in insertion order.
+ */
+function entriesOf(value: object): unknown[] {
+  if (isMapValue(value)) return mapContents(value)
+  return isSetValue(value) ? setContents(value) : []
+}
+
+/**
+ * The edges out of an object that is not a schema node: every entry of a `Map` or a `Set`, then every
+ * value under its own keys, symbols included. Only data properties are read, so none of the object's
+ * accessors runs, unless the object is read through.
  *
  * @param value - The object.
  * @param through - Whether its own properties are read as the host reads them, accessors included.
@@ -282,6 +310,9 @@ function nodeEdges(node: OverrideNode, own: boolean): Edge[] {
  */
 function containerEdges(value: object, through: boolean): Edge[] {
   const edges: Edge[] = []
+  for (const entry of entriesOf(value)) {
+    for (const edge of edgeTo(entry, false)) append(edges, edge)
+  }
   for (const key of ownKeys(value)) {
     const held = through ? readOption(value, key) : dataValueOf(value, key)
     for (const edge of edgeTo(held, false)) append(edges, edge)

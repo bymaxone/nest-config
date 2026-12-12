@@ -151,9 +151,15 @@ function isNode(value: unknown): value is OverrideNode {
 /** The own keys of an object, symbols included. */
 const ownKeys = Reflect.ownKeys
 
-/** What the walk of one leaf has visited: every node and every object it has looked inside. */
+/**
+ * What the walk of one leaf has visited: every object it has looked inside, and every node once per
+ * attribution. A node reached as part of the leaf and the same node reached as something the leaf
+ * merely holds are read separately, so a shared schema is judged the same in either order.
+ */
 interface Scan {
   readonly seen: Set<object>
+  readonly ownNodes: Set<object>
+  readonly heldNodes: Set<object>
   count: number
 }
 
@@ -291,10 +297,16 @@ function childrenOf(
  */
 function metadataChain(leaf: OverrideNode): MetadataChain {
   const chain: MetadataChain = { layers: [], scattered: [] }
-  const scan: Scan = { seen: setOf<object>([]), count: 0 }
+  const scan: Scan = {
+    seen: setOf<object>([]),
+    ownNodes: setOf<object>([]),
+    heldNodes: setOf<object>([]),
+    count: 0
+  }
   const visit = (node: OverrideNode, belongs: boolean, wrapped: number, depth: number): void => {
-    if (setHas(scan.seen, node)) return
-    setAdd(scan.seen, node)
+    const visited = belongs ? scan.ownNodes : scan.heldNodes
+    if (setHas(visited, node)) return
+    setAdd(visited, node)
     countObject(scan)
     assertWrapperDepth(wrapped)
     assertContainerDepth(depth)

@@ -92,6 +92,27 @@ describe('a schema that refers to itself', () => {
   })
 })
 
+describe('a schema shared between the leaf and what it holds', () => {
+  const shared = z.string().meta({ secret: true })
+  const cases: ReadonlyArray<readonly [string, () => z.ZodType]> = [
+    ['as the input of a pipe and a union branch', () => shared.pipe(z.union([shared, z.string()]))],
+    ['as a union branch and the output of a pipe', () => z.union([shared, z.string()]).pipe(shared)]
+  ]
+
+  it.each(cases)('refuses the key held by a union, %s', (_name, make) => {
+    /**
+     * Order independence.
+     *
+     * One schema object reached both as part of the leaf and inside a union is judged in both roles, so
+     * the refusal does not depend on which side the walk meets first.
+     */
+    const error = bootError(defineEnv({ db: z.object({ pass: make() }) }), { DB_PASS: SENTINEL })
+
+    expect(messageAt(error, 'db.pass')).toContain('meta({ secret })')
+    expect(JSON.stringify(error?.issues)).not.toContain(SENTINEL)
+  })
+})
+
 describe('what the walk reads of a definition', () => {
   it('runs a getter only on a lazy node', () => {
     /**

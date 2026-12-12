@@ -60,6 +60,18 @@ describe('the wrapper depth of a leaf', () => {
      */
     expect(() => readLeafMetadata(wrappedIn(64))).toThrow('wrappers deeper than 64')
   })
+
+  it('counts the longer side of a pipe when the shorter one is read after it', () => {
+    /**
+     * The height of a vertex is its tallest child.
+     *
+     * The input side holds sixty-four nodes, which alone is allowed, and the output side one. Only the
+     * pipe itself is past the limit, so its height has to keep the taller of the two.
+     */
+    const leaf = z.pipe(wrappedIn(63), z.string())
+
+    expect(() => readLeafMetadata(leaf)).toThrow('wrappers deeper than 64')
+  })
 })
 
 describe('a schema that refers to itself', () => {
@@ -157,6 +169,24 @@ describe('a schema reached by a shallow route and a deep one', () => {
      * Two hundred and sixty nested containers are met through either member of a union.
      */
     expect(() => readLeafMetadata(make())).toThrow('containers deeper than 256')
+  })
+
+  it('keeps the taller child of a shared object when a shorter one is read after it', () => {
+    /**
+     * The height of a vertex is its tallest child.
+     *
+     * The shared object holds a long chain and then a short one. It is first read near the top, within
+     * the limit, and then reached at the end of another long chain, where only its kept height can say
+     * that the whole route is past the limit.
+     */
+    const nest = (inner: object, levels: number): object =>
+      levels === 0 ? inner : nest({ inner }, levels - 1)
+    const shared = { tall: nest({}, 150), short: {} }
+    const leaf = z
+      .string()
+      .refine(() => true, { params: { first: shared, second: nest(shared, 150) } })
+
+    expect(() => readLeafMetadata(leaf)).toThrow('containers deeper than 256')
   })
 })
 
@@ -408,6 +438,52 @@ describe('what the walk reads of a definition', () => {
 
     expect(readLeafMetadata(leaf)).toEqual({ secret: true })
     expect(calls).toBe(0)
+  })
+})
+
+describe('an accessor on an object that no shape holds', () => {
+  /** A plain object whose one property is an accessor that counts its reads. */
+  function counted() {
+    const reads = { count: 0 }
+    const held = {
+      get value() {
+        reads.count += 1
+        return 'read'
+      }
+    }
+    return { held, reads }
+  }
+
+  it.each([
+    ['a Map value', (held: object) => new Map([['key', held]])],
+    ['a Set entry', (held: object) => new Set([held])]
+  ])('is not run when the object is %s', (_label, wrap) => {
+    /**
+     * Data properties only.
+     *
+     * An entry of a collection is read like any plain object, so none of its accessors runs.
+     */
+    const { held, reads } = counted()
+    const leaf = z.string().refine(() => true, { params: { values: wrap(held) } })
+
+    readLeafMetadata(leaf)
+
+    expect(reads.count).toBe(0)
+  })
+
+  it('is not run when a lazy getter returns the object', () => {
+    /**
+     * Data properties only.
+     *
+     * A lazy getter that returns something other than a schema leads to a plain object, which is not one
+     * of the keys the host reads through.
+     */
+    const { held, reads } = counted()
+    const leaf = z.lazy(() => held as never)
+
+    readLeafMetadata(leaf)
+
+    expect(reads.count).toBe(0)
   })
 })
 

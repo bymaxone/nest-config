@@ -35,6 +35,15 @@ describe('inheritedMemberOf', () => {
     expect(inheritedMemberOf(Object.create(null), 'toString')).toBe(false)
   })
 
+  it('does not find a member that no prototype of the object has', () => {
+    /**
+     * Having a prototype is not enough.
+     *
+     * The prototype here is a plain object with another member, so the one asked for is found nowhere.
+     */
+    expect(inheritedMemberOf(Object.create({ other: 1 }), 'meta')).toBe(false)
+  })
+
   it('counts an own data property and not an own accessor', () => {
     /**
      * Own members.

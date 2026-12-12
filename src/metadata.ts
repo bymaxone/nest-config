@@ -20,6 +20,7 @@ import {
   includes,
   inheritedMemberOf,
   mapContents,
+  max,
   mapGet,
   mapOf,
   mapSet,
@@ -175,8 +176,11 @@ interface Vertex {
   active: boolean
 }
 
+/** The two heights of a vertex, without the walk's own state. */
+type Heights = Readonly<Pick<Vertex, 'all' | 'own'>>
+
 /** A vertex reached again while the walk is inside it: a cycle, which adds no height. */
-const NO_HEIGHT: Vertex = { all: 0, own: 0, active: false }
+const NO_HEIGHT: Heights = { all: 0, own: 0 }
 
 /** An edge of the walk: the vertex it leads to, and what that is. */
 type Edge = readonly [object, Kind]
@@ -291,20 +295,20 @@ function nodeEdges(node: OverrideNode, own: boolean): Edge[] {
 }
 
 /**
- * What a collection holds outside its own properties: the keys and values of a `Map`, the entries of
- * a `Set`. Nothing else has any.
+ * Add the edge each of a list of held values leads to.
  *
- * @param value - The object.
- * @returns The entries in insertion order.
+ * @param edges - The edges so far.
+ * @param entries - The held values, in walk order.
  */
-function entriesOf(value: object): unknown[] {
-  if (isMapValue(value)) return mapContents(value)
-  return isSetValue(value) ? setContents(value) : []
+function appendEdges(edges: Edge[], entries: readonly unknown[]): void {
+  for (const entry of entries) {
+    for (const edge of edgeTo(entry, false)) append(edges, edge)
+  }
 }
 
 /**
- * The edges out of an object that is not a schema node: every entry of a `Map` or a `Set`, then every
- * value under its own keys, symbols included. Only data properties are read, so none of the object's
+ * The edges out of an object that is not a schema node: the keys and values of a `Map` or the entries
+ * of a `Set`, in insertion order, then every value under its own keys, symbols included. Only data properties are read, so none of the object's
  * accessors runs, unless the object is read through.
  *
  * @param value - The object.
@@ -313,9 +317,8 @@ function entriesOf(value: object): unknown[] {
  */
 function containerEdges(value: object, through: boolean): Edge[] {
   const edges: Edge[] = []
-  for (const entry of entriesOf(value)) {
-    for (const edge of edgeTo(entry, false)) append(edges, edge)
-  }
+  if (isMapValue(value)) appendEdges(edges, mapContents(value))
+  if (isSetValue(value)) appendEdges(edges, setContents(value))
   for (const key of ownKeys(value)) {
     const held = through ? readOption(value, key) : dataValueOf(value, key)
     for (const edge of edgeTo(held, false)) append(edges, edge)
@@ -362,7 +365,7 @@ function metadataChain(leaf: OverrideNode): MetadataChain {
  * @returns The heights below the vertex.
  * @throws {BymaxConfigValidationError} When the schema nests deeper or holds more than the limits allow.
  */
-function walk(scan: Scan, at: Edge, depth: number): Vertex {
+function walk(scan: Scan, at: Edge, depth: number): Heights {
   const [value, kind] = at
   const table = scan.tables[kind]
   const known = mapGet(table, value)
@@ -376,8 +379,8 @@ function walk(scan: Scan, at: Edge, depth: number): Vertex {
     : nodeEdgesNoted(scan, value as OverrideNode, kind === 'own')
   for (const edge of edges) {
     const below = walk(scan, edge, depth + 1)
-    if (below.all + 1 > vertex.all) vertex.all = below.all + 1
-    if (edge[1] === 'own' && below.own + 1 > vertex.own) vertex.own = below.own + 1
+    vertex.all = max(vertex.all, below.all + 1)
+    if (edge[1] === 'own') vertex.own = max(vertex.own, below.own + 1)
   }
   assertWrapperDepth(vertex.own)
   assertContainerDepth(vertex.all)

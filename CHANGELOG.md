@@ -22,7 +22,7 @@ as the GitHub Release body, so each released version needs a matching
 
 ### Changed
 
-- **Breaking: a leaf that declares `meta({ secret })` with any value other than `true`, or `meta({ exposure })` with a value outside `'plain'`, `'url'` and `'masked'` (`'plain'` and `'masked'` on a namespace), now fails to boot** with `BYMAX_CONFIG_INVALID` at that leaf. `secret: true` beside `exposure: 'plain'` or `'url'` is refused the same way. An empty or non-string `description`, `title` or `group` is ignored, so every other schema boots as before.
+- **Breaking: a leaf that declares `meta({ secret })` with any value other than `true`, or `meta({ exposure })` with a value outside `'plain'`, `'url'` and `'masked'` (`'plain'` and `'masked'` on a namespace), now fails to boot** with `BYMAX_CONFIG_INVALID` at that leaf or namespace. `secret: true` beside `exposure: 'plain'` or `'url'` is refused the same way. An empty or non-string `description`, `title` or `group` is ignored, so every other schema boots as before.
 
   #### Apply to a derived backend
   1. Search the schemas for `secret:` and `exposure:` inside `.meta(`. Change `secret: false` to no `secret` key, and `exposure` to `'plain'`, `'url'` or `'masked'`.

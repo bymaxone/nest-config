@@ -1208,7 +1208,7 @@ configuration; they say how a variable may be described to a person.
 
 `secret` must be `true` or absent. `exposure` is `'plain'`, `'url'` or `'masked'` on a leaf, and `'plain'` or
 `'masked'` on a namespace. These two decide what may leave the process, so a value that cannot be used is refused at
-boot as `BYMAX_CONFIG_INVALID` at the leaf, naming the key and never the value, and so is `secret: true` beside
+boot as `BYMAX_CONFIG_INVALID` at the leaf or namespace, naming the key and never the value, and so is `secret: true` beside
 `exposure: 'plain'` or `'url'`. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 

@@ -17,6 +17,14 @@ import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import { readLeafMetadata, readNamespaceMetadata } from './metadata'
 import { resolveSourceNames, snapshotSchema } from './source-mapping'
 
+/**
+ * A value of the wrong type for a string-typed key, as a JavaScript caller could pass it.
+ * The JSON round trip yields it untyped, so the fixture compiles without an assertion.
+ */
+function wrongType(value: number | boolean | null): string {
+  return JSON.parse(JSON.stringify(value))
+}
+
 const SENTINEL = 'sentinel-value-must-never-print-0123456789'
 
 /** Boot a schema against a source and return the thrown validation error, or undefined. */
@@ -87,7 +95,7 @@ describe('readLeafMetadata', () => {
      * one is still found; a non-string is skipped the same way.
      */
     const emptyOuter = z.string().meta({ description: 'inner text' }).optional().describe('')
-    const notString = z.string().meta({ description: 12 as unknown as string })
+    const notString = z.string().meta({ description: wrongType(12) })
 
     expect(readLeafMetadata(emptyOuter)).toEqual({ description: 'inner text' })
     expect(readLeafMetadata(notString)).toEqual({})
@@ -136,7 +144,7 @@ describe('readNamespaceMetadata', () => {
     const schema = defineEnv({
       server: z
         .object({ port: z.string() })
-        .meta({ title: '', description: 3 as unknown as string, group: false as unknown as string })
+        .meta({ title: '', description: wrongType(3), group: wrongType(false) })
     })
 
     expect(readNamespaceMetadata(snapshotSchema(schema).shape.server!)).toEqual({})
@@ -281,7 +289,7 @@ describe('schemas written before the keys existed', () => {
   it.each([
     ['an empty describe', z.string().describe('')],
     ['an empty description in meta', z.string().meta({ description: '' })],
-    ['a non-string description', z.string().meta({ description: 7 as unknown as string })],
+    ['a non-string description', z.string().meta({ description: wrongType(7) })],
     ['a JSON-schema title and examples', z.string().meta({ title: 'T', examples: ['a'] })],
     ['an unrelated key', z.string().meta({ deprecated: true })],
     ['secret: true on a masked leaf', z.string().meta({ secret: true })],
@@ -310,7 +318,7 @@ describe('schemas written before the keys existed', () => {
     const schema = defineEnv({
       x: z
         .object({ value: z.string() })
-        .meta({ title: '', description: 5 as unknown as string, group: null as unknown as string })
+        .meta({ title: '', description: wrongType(5), group: wrongType(null) })
     })
 
     expect(bootError(schema, { X_VALUE: 'a' })).toBeUndefined()

@@ -216,11 +216,12 @@ describe('the provenance provider', () => {
      * A graph that replaced `BYMAX_CONFIG` with its own object has no record to inject, and the provider
      * says so instead of handing out an empty one.
      */
-    const factory = bymaxConfigProvenanceProvider as unknown as {
-      useFactory: (config: unknown) => unknown
-    }
+    const useFactory: (config: unknown) => unknown = Reflect.get(
+      bymaxConfigProvenanceProvider,
+      'useFactory'
+    )
 
-    expect(() => factory.useFactory({})).toThrow('has no provenance record')
+    expect(() => useFactory({})).toThrow('has no provenance record')
   })
 })
 

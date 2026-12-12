@@ -1,0 +1,222 @@
+/**
+ * Unit tests for the edges of the metadata walk: its depth limit, a schema that refers to itself, the
+ * definition keys it skips or reads through, and the wording of the refusals it reports.
+ *
+ * Layer: unit.
+ * Goal: prove that a chain of exactly the limit is read and one more is refused, that a cycle ends,
+ * that only a lazy node's getter is run, that a prefault is never read, that a shape getter is read,
+ * that a lookalike of a node is not one, and that each refusal names the kind of the value it found.
+ * Mocks: none.
+ */
+
+import { z } from 'zod'
+
+import { createValidatedConfig } from './config.providers'
+import { defineEnv } from './define-env'
+import { BymaxConfigValidationError } from './errors'
+import { readLeafMetadata } from './metadata'
+
+const SENTINEL = 'sentinel-value-must-never-print-0123456789'
+
+/** Boot a schema against a source and return the thrown validation error, or undefined. */
+function bootError(schema: ReturnType<typeof defineEnv>, source: Record<string, string>) {
+  try {
+    createValidatedConfig({ schema, source })
+    return undefined
+  } catch (error) {
+    if (error instanceof BymaxConfigValidationError) return error
+    throw error
+  }
+}
+
+/** The message the boot reports at a path, or undefined when the boot reports nothing there. */
+function messageAt(error: BymaxConfigValidationError | undefined, path: string) {
+  return error?.issues.find((candidate) => candidate.path === path)?.message
+}
+
+/** A string schema wrapped in `layers` optional wrappers, so the chain holds `layers + 1` nodes. */
+function wrappedIn(layers: number): z.ZodType {
+  let schema: z.ZodType = z.string().meta({ secret: true })
+  for (let index = 0; index < layers; index += 1) schema = schema.optional()
+  return schema
+}
+
+describe('the wrapper depth of a leaf', () => {
+  it('reads a chain of sixty-four nodes', () => {
+    /**
+     * The limit itself.
+     *
+     * The leaf and sixty-three wrappers are sixty-four nodes, which is allowed.
+     */
+    expect(readLeafMetadata(wrappedIn(63)).secret).toBe(true)
+  })
+
+  it('refuses a chain of sixty-five nodes', () => {
+    /**
+     * One past the limit.
+     *
+     * The depth counts only the nodes the leaf wraps, so the refusal names wrappers.
+     */
+    expect(() => readLeafMetadata(wrappedIn(64))).toThrow('wrappers deeper than 64')
+  })
+})
+
+describe('a schema that refers to itself', () => {
+  it('is walked once and read without a refusal', () => {
+    /**
+     * Cycle.
+     *
+     * A recursive object schema reaches itself through a new array node on each read, so only the visited
+     * set ends the walk; without it the walk would run until a limit refused the leaf.
+     */
+    const tree: z.ZodObject = z.object({
+      name: z.string(),
+      get children() {
+        return z.array(tree)
+      }
+    })
+
+    expect(readLeafMetadata(tree)).toEqual({})
+  })
+})
+
+describe('what the walk reads of a definition', () => {
+  it('runs a getter only on a lazy node', () => {
+    /**
+     * Lazy only.
+     *
+     * A wrapper whose `innerType` is an accessor that throws is not lazy, so its accessor is never run.
+     */
+    const wrapper = z.string().optional()
+    Object.defineProperty(wrapper._zod, 'innerType', {
+      configurable: true,
+      get() {
+        throw new RangeError(SENTINEL)
+      }
+    })
+
+    expect(readLeafMetadata(wrapper)).toEqual({})
+  })
+
+  it('never runs a prefault factory', () => {
+    /**
+     * Values are not structure.
+     *
+     * Zod keeps a prefault as an accessor that calls the author's factory; the walk skips the key.
+     */
+    let calls = 0
+    const leaf = z.string().prefault(() => {
+      calls += 1
+      return 'fallback'
+    })
+
+    readLeafMetadata(leaf)
+
+    expect(calls).toBe(0)
+  })
+
+  it('reads a field that an object schema defines with a getter', () => {
+    /**
+     * Shape read through.
+     *
+     * A getter field is how a recursive object schema is written, so the walk reads it as the host does
+     * and finds the secret it holds.
+     */
+    const object = z.object({
+      get token() {
+        return z.string().meta({ secret: true })
+      }
+    })
+    const schema = defineEnv({ db: z.object({ pass: object }) })
+
+    expect(messageAt(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')).toContain(
+      'meta({ secret })'
+    )
+  })
+
+  it('does not take a lookalike for a node, and never calls its meta', () => {
+    /**
+     * A node needs a `_zod` object.
+     *
+     * An object that has `meta` on its prototype but no `_zod` is not a schema node, so the walk neither
+     * calls it nor fails on it when a check holds it.
+     */
+    let calls = 0
+    class Lookalike {
+      meta(): undefined {
+        calls += 1
+        return undefined
+      }
+    }
+    const leaf = z.string().refine(() => true, { params: { held: new Lookalike() } })
+
+    expect(readLeafMetadata(leaf)).toEqual({})
+    expect(calls).toBe(0)
+  })
+})
+
+describe('the wording of a refused key', () => {
+  it.each([
+    ['null', null, 'null'],
+    ['a string', 'yes', 'a string'],
+    ['a number', 1, 'a number'],
+    ['a boolean', false, 'a boolean'],
+    ['an object', {}, 'an object']
+  ])('names %s on a leaf secret', (_label, secret, found) => {
+    /**
+     * Kind, never content.
+     *
+     * The message says what kind of value was found, with its article, and never the value.
+     */
+    const schema = defineEnv({ db: z.object({ pass: z.string().meta({ secret }) }) })
+
+    expect(messageAt(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')).toBe(
+      `meta({ secret }) must be true or absent, found ${found}`
+    )
+  })
+
+  it.each([
+    ['null', null, 'null'],
+    ['a string', 'full', 'a string'],
+    ['a number', 3, 'a number'],
+    ['an object', {}, 'an object']
+  ])('names %s on a leaf exposure', (_label, exposure, found) => {
+    /**
+     * Leaf exposure wording.
+     *
+     * The same kinds are reported for an exposure, with the three accepted words listed.
+     */
+    const schema = defineEnv({ db: z.object({ host: z.string().meta({ exposure }) }) })
+
+    expect(messageAt(bootError(schema, { DB_HOST: SENTINEL }), 'db.host')).toBe(
+      `meta({ exposure }) must be 'plain', 'url' or 'masked', found ${found}`
+    )
+  })
+
+  it.each([
+    ['secret', { secret: 'yes' }, 'meta({ secret }) must be true or absent, found a string'],
+    ['exposure', { exposure: null }, "meta({ exposure }) must be 'plain' or 'masked', found null"]
+  ])('names the kind on a namespace %s', (_label, meta, message) => {
+    /**
+     * Namespace wording.
+     *
+     * A namespace is refused with the same kind wording, at the namespace path.
+     */
+    const schema = defineEnv({ db: z.object({ host: z.string() }).meta(meta) })
+
+    expect(messageAt(bootError(schema, { DB_HOST: SENTINEL }), 'db')).toBe(message)
+  })
+
+  it('boots a namespace that declares a plain or masked exposure without a secret', () => {
+    /**
+     * The pair needs both halves.
+     *
+     * A plain exposure is a contradiction only beside `secret: true`.
+     */
+    const plain = defineEnv({ db: z.object({ host: z.string() }).meta({ exposure: 'plain' }) })
+    const masked = defineEnv({ db: z.object({ host: z.string() }).meta({ exposure: 'masked' }) })
+
+    expect(bootError(plain, { DB_HOST: 'a' })).toBeUndefined()
+    expect(bootError(masked, { DB_HOST: 'a' })).toBeUndefined()
+  })
+})

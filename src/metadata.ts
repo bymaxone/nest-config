@@ -117,7 +117,7 @@ function exposureReader<TWord extends string>(
 const WRAPPED_SIDES = ['innerType', 'in', 'out'] as const
 
 /** The definition keys that hold a value the author supplied, never a schema, and so are not searched. */
-const VALUE_KEYS: readonly PropertyKey[] = ['defaultValue', 'prefaultValue']
+const VALUE_KEYS: readonly PropertyKey[] = ['defaultValue']
 
 /** The definition keys whose own fields are read as the host reads them, accessors included. */
 const READ_THROUGH: readonly PropertyKey[] = ['shape']

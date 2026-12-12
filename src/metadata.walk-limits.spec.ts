@@ -62,12 +62,24 @@ describe('the wrapper depth of a leaf', () => {
 })
 
 describe('a schema that refers to itself', () => {
-  it('is walked once and read without a refusal', () => {
+  it('is walked once when a lazy schema returns itself', () => {
     /**
-     * Cycle.
+     * Cycle through a node.
      *
-     * A recursive object schema reaches itself through a new array node on each read, so only the visited
-     * set ends the walk; without it the walk would run until a limit refused the leaf.
+     * A lazy schema that returns itself holds no object the walk could mark, so only the visited set of
+     * nodes ends it; without that set the walk would run until the container limit refused the leaf.
+     */
+    const loop: z.ZodType = z.lazy(() => loop)
+
+    expect(readLeafMetadata(loop)).toEqual({})
+  })
+
+  it('is walked once when an object schema holds itself through a getter', () => {
+    /**
+     * Cycle through an object.
+     *
+     * A recursive object schema reaches itself through a new array node on each read and ends without
+     * a refusal.
      */
     const tree: z.ZodObject = z.object({
       name: z.string(),
@@ -115,16 +127,21 @@ describe('what the walk reads of a definition', () => {
     expect(calls).toBe(0)
   })
 
-  it('reads a field that an object schema defines with a getter', () => {
+  it('reads a field that a shape defines with a getter', () => {
     /**
      * Shape read through.
      *
-     * A getter field is how a recursive object schema is written, so the walk reads it as the host does
-     * and finds the secret it holds.
+     * Zod copies the fields of a shape it builds, but a definition written by hand can hold a shape
+     * whose fields are getters, as the recursive form is written; the walk reads them as the host does
+     * and finds the secret one holds.
      */
-    const object = z.object({
-      get token() {
-        return z.string().meta({ secret: true })
+    const object = z.object({})
+    Object.defineProperty(object._zod.def, 'shape', {
+      configurable: true,
+      value: {
+        get token() {
+          return z.string().meta({ secret: true })
+        }
       }
     })
     const schema = defineEnv({ db: z.object({ pass: object }) })

@@ -62,7 +62,7 @@ describe('the wrapper depth of a leaf', () => {
 })
 
 describe('a schema that refers to itself', () => {
-  it('ends, reading nothing, when a lazy schema returns itself', () => {
+  it('ends with an empty record when a lazy schema returns itself', () => {
     /**
      * Cycle through a node.
      *
@@ -74,11 +74,11 @@ describe('a schema that refers to itself', () => {
     expect(readLeafMetadata(loop)).toEqual({})
   })
 
-  it('ends, reading nothing, when an object schema holds itself through a getter', () => {
+  it('ends with an empty record when an object schema holds itself through a getter', () => {
     /**
      * Cycle through an object.
      *
-     * A recursive object schema reaches itself through a new array node on each read and ends without
+     * A recursive object schema reaches itself through the array its getter returns, and ends without
      * a refusal.
      */
     const tree: z.ZodObject = z.object({

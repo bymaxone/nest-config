@@ -19,6 +19,7 @@ import {
   inheritedMemberOf,
   mapGet,
   mapOf,
+  mapSet,
   setAdd,
   setHas,
   setOf
@@ -152,14 +153,25 @@ function isNode(value: unknown): value is OverrideNode {
 const ownKeys = Reflect.ownKeys
 
 /**
+ * One attribution of one node in the walk of a leaf: the deepest route that has reached it, the
+ * children read the first time it was entered, and whether the walk is inside it right now.
+ */
+interface Visit {
+  depth: number
+  active: boolean
+  readonly children: ReadonlyArray<readonly [OverrideNode, boolean]>
+}
+
+/**
  * What the walk of one leaf has visited: every object it has looked inside, and every node once per
  * attribution. A node reached as part of the leaf and the same node reached as something the leaf
- * merely holds are read separately, so a shared schema is judged the same in either order.
+ * merely holds are read separately, so a shared schema is judged the same in either order, and a
+ * node reached again by a deeper route is walked again so the depth limits do not depend on order.
  */
 interface Scan {
   readonly seen: Set<object>
-  readonly ownNodes: Set<object>
-  readonly heldNodes: Set<object>
+  readonly ownNodes: Map<object, Visit>
+  readonly heldNodes: Map<object, Visit>
   count: number
 }
 
@@ -299,24 +311,62 @@ function metadataChain(leaf: OverrideNode): MetadataChain {
   const chain: MetadataChain = { layers: [], scattered: [] }
   const scan: Scan = {
     seen: setOf<object>([]),
-    ownNodes: setOf<object>([]),
-    heldNodes: setOf<object>([]),
+    ownNodes: mapOf<object, Visit>([]),
+    heldNodes: mapOf<object, Visit>([]),
     count: 0
   }
   const visit = (node: OverrideNode, belongs: boolean, wrapped: number, depth: number): void => {
-    const visited = belongs ? scan.ownNodes : scan.heldNodes
-    if (setHas(visited, node)) return
-    setAdd(visited, node)
-    countObject(scan)
-    assertWrapperDepth(wrapped)
-    assertContainerDepth(depth)
-    noteNode(node, belongs, chain)
-    for (const [child, childBelongs] of childrenOf(node, belongs, scan)) {
+    const entered = enter(scan, chain, [node, belongs], wrapped, depth)
+    if (entered === undefined) return
+    for (const [child, childBelongs] of entered.children) {
       visit(child, childBelongs, childBelongs ? wrapped + 1 : wrapped, depth + 1)
     }
+    entered.active = false
   }
   visit(leaf, true, 1, 1)
   return chain
+}
+
+/**
+ * Decide whether the walk goes into a node, and mark it as being inside.
+ *
+ * A node is entered the first time it is reached in a given attribution, and again only when a route
+ * reaches it deeper than any before, so a depth limit refuses the deepest route whichever is met first.
+ * The wrapper count needs no record of its own: along the leaf's own chain it equals the depth, and a
+ * held node inherits the count of the chain above it, which is checked there. A node the walk is
+ * already inside is never entered, which is what ends a cycle.
+ *
+ * @param scan - What this leaf's walk has visited.
+ * @param chain - The result so far.
+ * @param at - The node and whether it belongs to the leaf.
+ * @param wrapped - How many nodes of the leaf's own chain lead here, this one included.
+ * @param depth - How many nodes of any kind lead here, this one included.
+ * @returns The record of the node when the walk goes into it, otherwise undefined.
+ * @throws {BymaxConfigValidationError} When the schema nests deeper or holds more than the limits allow.
+ */
+function enter(
+  scan: Scan,
+  chain: MetadataChain,
+  at: readonly [OverrideNode, boolean],
+  wrapped: number,
+  depth: number
+): Visit | undefined {
+  const [node, belongs] = at
+  const visits = belongs ? scan.ownNodes : scan.heldNodes
+  const known = mapGet(visits, node)
+  if (known !== undefined && (known.active || depth <= known.depth)) return undefined
+  countObject(scan)
+  assertWrapperDepth(wrapped)
+  assertContainerDepth(depth)
+  if (known !== undefined) {
+    known.depth = depth
+    known.active = true
+    return known
+  }
+  noteNode(node, belongs, chain)
+  const created: Visit = { depth, active: true, children: childrenOf(node, belongs, scan) }
+  mapSet(visits, node, created)
+  return created
 }
 
 /**

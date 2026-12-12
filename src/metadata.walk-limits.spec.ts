@@ -113,6 +113,92 @@ describe('a schema shared between the leaf and what it holds', () => {
   })
 })
 
+/** A schema nested `layers` optional wrappers deep over `inner`. */
+function optionalOver(inner: z.ZodType, layers: number): z.ZodType {
+  let schema = inner
+  for (let index = 0; index < layers; index += 1) schema = schema.optional()
+  return schema
+}
+
+/** A schema nested `layers` arrays deep over `inner`. */
+function arraysOver(inner: z.ZodType, layers: number): z.ZodType {
+  let schema = inner
+  for (let index = 0; index < layers; index += 1) schema = z.array(schema)
+  return schema
+}
+
+describe('a schema reached by a shallow route and a deep one', () => {
+  const short = optionalOver(z.string(), 30)
+  const long = optionalOver(short, 40)
+  const shortArrays = arraysOver(z.string(), 130)
+  const longArrays = arraysOver(shortArrays, 130)
+
+  it.each([
+    ['the shallow route first', () => short.pipe(long)],
+    ['the deep route first', () => long.pipe(short)]
+  ])('refuses a wrapper chain over the limit, %s', (_name, make) => {
+    /**
+     * Order independence of the wrapper limit.
+     *
+     * The same seventy layers are met through either side of a pipe; the limit refuses them whichever
+     * side the walk takes first, because a node reached again by a deeper route is walked again.
+     */
+    expect(() => readLeafMetadata(make())).toThrow('wrappers deeper than 64')
+  })
+
+  it.each([
+    ['the shallow route first', () => z.union([shortArrays, longArrays])],
+    ['the deep route first', () => z.union([longArrays, shortArrays])]
+  ])('refuses a container chain over the limit, %s', (_name, make) => {
+    /**
+     * Order independence of the container limit.
+     *
+     * Two hundred and sixty nested containers are met through either member of a union.
+     */
+    expect(() => readLeafMetadata(make())).toThrow('containers deeper than 256')
+  })
+})
+
+describe('a schema shared along many routes of equal depth', () => {
+  it('is walked once, not once per route', () => {
+    /**
+     * Cost of the revisit rule.
+     *
+     * Twenty-five levels of a union that lists the next level twice have two to the power of
+     * twenty-five routes of one depth; walking each would exceed the scan budget and refuse the leaf.
+     */
+    let level: z.ZodType = z.string()
+    for (let index = 0; index < 25; index += 1) level = z.union([level, level])
+
+    expect(readLeafMetadata(level)).toEqual({})
+  })
+
+  it('is walked once per new depth when routes of every depth reach it', () => {
+    /**
+     * Cost of recording the deepest route.
+     *
+     * Each level lists the next one bare and inside an array, so routes of every depth reach the
+     * bottom; remembering the deepest keeps the walks to one per depth instead of one per route.
+     */
+    let level: z.ZodType = z.string()
+    for (let index = 0; index < 20; index += 1) level = z.union([level, z.array(level)])
+
+    expect(readLeafMetadata(level)).toEqual({})
+  })
+
+  it('walks a node again when a deeper route reaches it inside a cycle', () => {
+    /**
+     * A cycle met through a revisit.
+     *
+     * The self-returning schema is reached shallow, then three containers deeper; the revisit marks it as
+     * being walked, so the cycle ends instead of running to the container limit.
+     */
+    const loop: z.ZodType = z.lazy(() => loop)
+
+    expect(readLeafMetadata(z.union([loop, arraysOver(loop, 3)]))).toEqual({})
+  })
+})
+
 describe('what the walk reads of a definition', () => {
   it('runs a getter only on a lazy node', () => {
     /**

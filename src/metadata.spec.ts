@@ -678,13 +678,13 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     expect(issue.message).not.toContain(SENTINEL)
   })
 
-  it('visits a schema that two places share once, and boots a plain exposure outside a secret namespace', () => {
+  it('boots an intersection of a schema with itself, and a plain exposure outside a secret namespace', () => {
     /**
      * Shared node and the compatible plain case.
      *
-     * An intersection of one schema with itself reaches the same node twice, and a lazy schema may
-     * point back at its own tree; each node is read once, so the walk ends. A leaf that declares
-     * `exposure: 'plain'` under a namespace that is not a secret is not a contradiction.
+     * An intersection of one schema with itself reaches the same node twice, and the leaf still boots.
+     * A leaf that declares `exposure: 'plain'` under a namespace that is not a secret is not a
+     * contradiction. How often a shared node is read is asserted by the walk-limits suite.
      */
     const shared = z.string().meta({ description: 'shared' })
     const schema = defineEnv({

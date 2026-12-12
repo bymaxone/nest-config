@@ -100,18 +100,6 @@ function exposureReader<TWord extends string>(
 /** The sides of a node that hold the very schema it wraps, so what they declare belongs to the leaf. */
 const WRAPPED_SIDES = ['innerType', 'in', 'out'] as const
 
-/** The sides of a node that hold other schemas, whose metadata cannot be assigned to one leaf. */
-const SCATTERED_SIDES = [
-  'options',
-  'left',
-  'right',
-  'element',
-  'items',
-  'rest',
-  'keyType',
-  'valueType'
-] as const
-
 /** The keys that decide what may leave the process. */
 const STRICT_KEYS = ['secret', 'exposure'] as const
 
@@ -139,14 +127,20 @@ function isNode(value: unknown): value is OverrideNode {
 }
 
 /**
- * The nodes a side of a definition holds: one node, or the nodes of a list.
+ * The nodes a side of a definition holds: one node, the nodes of a list, or the nodes held by the
+ * values of a plain object such as an object schema's shape.
  *
  * @param held - What the definition holds on that side.
  * @returns The schema nodes among it.
  */
 function nodesIn(held: unknown): OverrideNode[] {
   const nodes: OverrideNode[] = []
-  for (const item of Array.isArray(held) ? held : [held]) {
+  let items: unknown[] = [held]
+  if (Array.isArray(held)) items = held
+  else if (typeof held === 'object' && held !== null && !isNode(held)) {
+    items = Object.keys(held).map((key) => readOption(held, key))
+  }
+  for (const item of items) {
     if (isNode(item)) append(nodes, item)
   }
   return nodes
@@ -192,7 +186,8 @@ function childrenOf(
   for (const side of WRAPPED_SIDES) {
     for (const child of nodesIn(readOption(def, side))) append(children, [child, belongs])
   }
-  for (const side of SCATTERED_SIDES) {
+  for (const side of Object.keys(def)) {
+    if (includes(WRAPPED_SIDES as readonly string[], side)) continue
     for (const child of nodesIn(readOption(def, side))) append(children, [child, false])
   }
   if (readOption(def, 'type') === 'lazy') {

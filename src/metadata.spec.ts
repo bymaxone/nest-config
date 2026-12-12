@@ -422,21 +422,35 @@ describe('resolveSourceNames', () => {
 
 describe('metadata placed where the leaf walk does not follow a single chain', () => {
   const secret = { secret: true }
-  const shapes: ReadonlyArray<readonly [string, () => z.ZodType]> = [
-    ['a union', () => z.union([z.string().meta(secret), z.string()])],
+  const parseJson = (text: unknown): unknown => JSON.parse(String(text))
+  /** One fixture per kind of node that holds other schemas, each carrying the metadata under test. */
+  const shapes: ReadonlyArray<readonly [string, (meta: Record<string, unknown>) => z.ZodType]> = [
+    ['a union', (meta) => z.union([z.string().meta(meta), z.string()])],
     [
       'a discriminated union',
-      () =>
+      (meta) =>
         z.discriminatedUnion('k', [
-          z.object({ k: z.literal('a') }).meta(secret),
+          z.object({ k: z.literal('a'), token: z.string().meta(meta) }),
           z.object({ k: z.literal('b') })
         ])
     ],
-    ['an intersection', () => z.intersection(z.string().meta(secret), z.string())],
-    ['a lazy schema', () => z.lazy(() => z.string().meta(secret))],
-    ['an array element', () => z.array(z.string().meta(secret))],
-    ['a record value', () => z.record(z.string(), z.string().meta(secret))],
-    ['a tuple item', () => z.tuple([z.string().meta(secret)])]
+    ['an intersection', (meta) => z.intersection(z.string().meta(meta), z.string())],
+    ['a lazy schema', (meta) => z.lazy(() => z.string().meta(meta))],
+    ['an array element', (meta) => z.array(z.string().meta(meta))],
+    ['a record value', (meta) => z.record(z.string(), z.string().meta(meta))],
+    ['a map value', (meta) => z.map(z.string(), z.string().meta(meta))],
+    ['a set element', (meta) => z.set(z.string().meta(meta))],
+    ['a tuple item', (meta) => z.tuple([z.string().meta(meta)])],
+    ['an object field', (meta) => z.object({ token: z.string().meta(meta) })],
+    [
+      'an object field after a parse',
+      (meta) => z.preprocess(parseJson, z.object({ token: z.string().meta(meta) }))
+    ],
+    [
+      'an object catchall',
+      (meta) => z.preprocess(parseJson, z.object({}).catchall(z.string().meta(meta)))
+    ],
+    ['a template literal part', (meta) => z.templateLiteral([z.string().meta(meta), '-x'])]
   ]
 
   it.each(shapes)(
@@ -445,11 +459,11 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
       /**
        * Unattributable metadata.
        *
-       * A key found inside a union, intersection, lazy schema or container cannot be assigned to
-       * one leaf, so honouring or skipping it would both be a guess about what may leave the process;
-       * the boot refuses it, with the path and the key and never a value.
+       * A key found inside a union, intersection, lazy schema, object or container cannot be
+       * assigned to one leaf, so honouring or skipping it would both be a guess about what may leave
+       * the process; the boot refuses it, with the path and the key and never a value.
        */
-      const schema = defineEnv({ db: z.object({ pass: build() }) })
+      const schema = defineEnv({ db: z.object({ pass: build(secret) }) })
 
       const issue = issueOf(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')
 
@@ -460,19 +474,18 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     }
   )
 
-  it.each(shapes)('refuses a bad exposure that sits inside %s', (_label, build) => {
+  it.each(shapes)('refuses an exposure that sits inside %s', (_label, build) => {
     /**
      * Unattributable exposure.
      *
      * The same refusal holds for `exposure`, whether or not its value is usable.
      */
-    const inner = build()
-    const bad = z.union([inner, z.string().meta({ exposure: 'full' })])
-    const schema = defineEnv({ db: z.object({ pass: bad }) })
+    const schema = defineEnv({ db: z.object({ pass: build({ exposure: 'full' }) }) })
 
     const issue = issueOf(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')
 
     expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('meta({ exposure })')
     expect(issue.message).not.toContain(SENTINEL)
   })
 
@@ -512,6 +525,67 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     })
 
     expect(bootError(schema, { DB_A: 'a', DB_B: 'b' })).toBeUndefined()
+  })
+
+  it.each([
+    ['url', { exposure: 'url' }],
+    ['plain', { exposure: 'plain' }]
+  ])('refuses a leaf with exposure %s under a namespace that is a secret', (_label, meta) => {
+    /**
+     * Cross-level contradiction.
+     *
+     * A namespace secret makes every leaf a secret, so a leaf that declares a readable exposure
+     * is the contradictory pair; it is refused rather than resolved by a precedence nobody wrote down.
+     */
+    const schema = defineEnv({
+      db: z.object({ url: z.string().meta(meta) }).meta(secret)
+    })
+
+    const issue = issueOf(bootError(schema, { DB_URL: SENTINEL }), 'db.url')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('secret')
+    expect(issue.message).not.toContain(SENTINEL)
+  })
+
+  it('boots a leaf whose recursive schema reaches the same node again', () => {
+    /**
+     * Shared and recursive nodes.
+     *
+     * `z.json()` and a lazy schema that points back at a constant reach a node they have already
+     * visited; each node is read once, so the walk ends and the leaf boots. An intersection of one
+     * schema with itself reaches the same node twice. A leaf that declares `exposure: 'plain'` under a
+     * namespace that is not a secret is not a contradiction.
+     */
+    const shared = z.string().meta({ description: 'shared' })
+    const Node: z.ZodType = z.lazy(() => z.union([z.string(), z.array(Node)]))
+    const schema = defineEnv({
+      db: z.object({
+        a: z.intersection(shared, shared),
+        b: z.string().meta({ exposure: 'plain' }),
+        c: z.preprocess(parseJson, z.json()),
+        d: z.preprocess(parseJson, Node)
+      })
+    })
+
+    expect(
+      bootError(schema, { DB_A: 'a', DB_B: 'b', DB_C: '{"k":[1]}', DB_D: '["x"]' })
+    ).toBeUndefined()
+  })
+
+  it('refuses a lazy schema that builds a new node on every call', () => {
+    /**
+     * Unbounded schema.
+     *
+     * A lazy schema that returns a fresh node each time never repeats a node, so the walk cannot
+     * rule out a strict key below and stops at the depth limit with the refusal the wrapper chain gives.
+     */
+    const tree = (): z.ZodType => z.array(z.lazy(tree))
+    const schema = defineEnv({ db: z.object({ pass: z.preprocess(parseJson, tree()) }) })
+
+    const error = bootError(schema, { DB_PASS: '[[]]' })
+
+    expect(error?.issues[0]?.message).toContain('deeper than 64')
   })
 
   it.each([

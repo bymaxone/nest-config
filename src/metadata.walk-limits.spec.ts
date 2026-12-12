@@ -289,6 +289,41 @@ describe('a cycle at the container limit', () => {
   })
 })
 
+describe('a cyclic schema, where the container limit is approximate', () => {
+  /** A leaf whose held routes reach a cycle through a short route and a long one, in the given order. */
+  function cyclicLeaf(yFirst: boolean): z.ZodType {
+    const leaf = z.string().meta({ secret: true })
+    const root = z.string()
+    const cycle = z.string()
+    const tail = arraysOver(z.string(), 240)
+    Reflect.set(root._zod.def, 'extra', [cycle, tail])
+    Reflect.set(cycle._zod.def, 'extra', [root])
+    const routeY = arraysOver(cycle, 240)
+    Reflect.set(leaf._zod.def, 'extra', yFirst ? [routeY, root] : [root, routeY])
+    return leaf
+  }
+
+  it('ends in either order and never loses the leaf secret marker', () => {
+    /**
+     * Termination and the secret marker, not the depth verdict.
+     *
+     * The depth verdict of a cycle can differ with the order its keys are met; what must hold in
+     * both orders is that the walk ends, and that it either reads the leaf's own secret marker or
+     * refuses with the depth error. It never returns a leaf without the marker.
+     */
+    for (const yFirst of [true, false]) {
+      let outcome: unknown
+      try {
+        outcome = readLeafMetadata(cyclicLeaf(yFirst))
+      } catch (error) {
+        outcome = String((error as Error).message)
+      }
+      if (typeof outcome === 'string') expect(outcome).toContain('containers deeper than 256')
+      else expect(outcome).toMatchObject({ secret: true })
+    }
+  })
+})
+
 describe('what the walk reads of a definition', () => {
   it('runs a getter only on a lazy node', () => {
     /**

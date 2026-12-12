@@ -1091,6 +1091,29 @@ export class RawConfigConsumer {
 }
 ```
 
+`BYMAX_CONFIG_PROVENANCE` is the token of a `ConfigProvenance`, provided and exported beside `BYMAX_CONFIG`. It
+answers which declared variables the source supplied, as two read-only sets of names: `supplied` holds the variables
+the source held as a non-empty string, and `declared` holds every variable the schema reads, supplied or not. It never
+holds a value, and a variable the schema does not declare is in neither set. Both sets describe the one parse that
+produced the injected configuration.
+
+```typescript
+import { Inject, Injectable } from '@nestjs/common'
+import { BYMAX_CONFIG_PROVENANCE } from '@bymax-one/nest-config'
+import type { ConfigProvenance } from '@bymax-one/nest-config'
+
+@Injectable()
+export class StartupReport {
+  public constructor(
+    @Inject(BYMAX_CONFIG_PROVENANCE) private readonly provenance: ConfigProvenance
+  ) {}
+
+  public defaulted(): string[] {
+    return [...this.provenance.declared].filter((name) => !this.provenance.supplied.has(name))
+  }
+}
+```
+
 ### Type utilities
 
 `EnvSchema`, `EnvShape`, `EnvOutput`, `EnvLeaf`, and `EnvNamespace` type the
@@ -1173,7 +1196,21 @@ it('documents every variable the schema reads in .env.example', () => {
 These codes are raised at boot and by the testing helpers; at boot they come in the aggregated `BymaxConfigValidationError` (code `BYMAX_CONFIG_VALIDATION`)
 that stops the process: the library has no HTTP status. `BYMAX_CONFIG_INVALID` also covers a namespace named
 `toJSON`, a top-level key that is not a namespace, an unusable `meta({ env })`, a refused `z.coerce.boolean()`,
-a rule that threw and a leaf whose schema chain is longer than 64.
+a rule that threw, a leaf whose schema chain is longer than 64, and a `secret` or `exposure` the schema declares
+that cannot be used (see below).
+
+#### Metadata keys that describe a variable
+
+A leaf may declare `meta({ secret: true })`, `meta({ exposure })` and `meta({ description })`, and a namespace may
+declare `meta({ exposure })`, `meta({ title })`, `meta({ description })` and `meta({ group })`. The keys are read
+through wrappers, like `meta({ env })`, and the outermost usable value wins. They do not change validation or the
+configuration; they say how a variable may be described to a person.
+
+`secret` must be `true` or absent. `exposure` is `'plain'`, `'url'` or `'masked'` on a leaf, and `'plain'` or
+`'masked'` on a namespace. These two decide what may leave the process, so a value that cannot be used is refused at
+boot as `BYMAX_CONFIG_INVALID` at the leaf, naming the key and never the value, and so is `secret: true` beside
+`exposure: 'plain'` or `'url'`. `description`, `title` and `group` only label a variable, so an empty or non-string
+value is ignored.
 
 The sources of `BYMAX_CONFIG_UNKNOWN_KEY` are told apart by the issue's fields. Under `strict`, a source variable that
 matches no declared leaf: `path` is the namespace alone. A key of a plain options object that `forRoot` or

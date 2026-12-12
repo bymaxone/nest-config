@@ -31,15 +31,18 @@ import {
   sortStrings,
   startsWith
 } from './captured'
+import type { ConfigProvenance } from './config.tokens'
 import { constraintMessage, type SomeDeclared } from './constraint-message'
 import { ConfigErrorCode, isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
+import { unusableMetadataIssues } from './metadata'
 import { bare, readOption } from './option-read'
 import { assertNoPrototypeAccessors, copyOfRoot } from './prototype-accessors'
+import { buildProvenance } from './provenance'
+import { coercedBooleanIssues, protoNamedIssues } from './schema-refusals'
 import {
   bindingsOf,
-  findCoercedBooleanLeaves,
   findUnusableEnvOverrides,
   resolveNamespacePrefixes,
   snapshotSchema
@@ -419,53 +422,6 @@ export function unusableOverrideIssues(
   })
 }
 
-/**
- * Describe every leaf built on `z.coerce.boolean()`.
- *
- * That rule reads `'false'` and `'0'` as `true`, so the leaf cannot turn a feature off. The
- * refusal is a mistake in the schema, decided before the parse and reported beside the
- * violations of the source. The message names the rule and its replacement, never a value.
- *
- * @param schema - A schema produced by `defineEnv`.
- * @param bindings - Every leaf binding of the schema, from `resolveSourceNames`.
- * @returns One issue per affected leaf, in schema order.
- */
-export function coercedBooleanIssues(
-  schema: SchemaView,
-  bindings: ReadonlyArray<SourceBinding>
-): ConfigIssue[] {
-  const variables = mapOf(
-    bindings.map((binding): readonly [string, string] => [binding.path, binding.variable])
-  )
-  return findCoercedBooleanLeaves(schema).map((path) => ({
-    path,
-    variable: mapGet(variables, path) as string,
-    code: ConfigErrorCode.INVALID,
-    message: "uses z.coerce.boolean(), where 'false' parses to true; use z.stringbool()"
-  }))
-}
-
-/**
- * Describe every leaf whose namespace or own name is `__proto__`.
- *
- * Assigning that key sets a prototype instead of creating a property, so the parsed value would be
- * dropped from the configuration without a word. The refusal is a mistake in the schema, decided
- * before the parse and reported beside the violations of the source.
- *
- * @param bindings - Every leaf binding of the schema, from `resolveSourceNames`.
- * @returns One issue per affected leaf, in schema order.
- */
-export function protoNamedIssues(bindings: ReadonlyArray<SourceBinding>): ConfigIssue[] {
-  return bindings
-    .filter(({ path }) => path.split('.').includes('__proto__'))
-    .map(({ path, variable }) => ({
-      path,
-      variable,
-      code: ConfigErrorCode.INVALID,
-      message: 'a namespace or leaf cannot be named __proto__: it cannot be held as a property'
-    }))
-}
-
 /** A constructor name that is plain code: an identifier, which a thrown object cannot smuggle text into. */
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
@@ -736,10 +692,25 @@ export function validateEnv<TShape extends EnvShape>(
   source: EnvSource,
   options?: EnvValidationOptions
 ): EnvOutput<TShape> {
-  assertBuiltinsIntact()
-  assertNoPrototypeAccessors('at the start')
-  // The schema is the host's too: a Proxy or a getter in it runs while its structure is read.
-  const { bindings, namespaces, prefixes, overrides } = guarded('reading the schema', () => {
+  return validateEnvTracked(schema, source, options).output
+}
+
+/**
+ * Read the structure of a schema once: its bindings, namespaces, prefixes and the refusals its metadata
+ * earns. The schema is the host's too, so a Proxy or a getter in it runs while this reads.
+ *
+ * @param schema - A schema produced by `defineEnv`.
+ * @returns What the rest of the validation decides from, all describing one reading of the schema.
+ */
+function readSchemaPlan<TShape extends EnvShape>(
+  schema: EnvSchema<TShape>
+): {
+  bindings: ReadonlyArray<SourceBinding>
+  namespaces: string[]
+  prefixes: ReadonlyArray<NamespacePrefix>
+  overrides: ConfigIssue[]
+} {
+  return guarded('reading the schema', () => {
     // The shapes are read once, so the bindings, the prefixes and the refusals describe one schema.
     const view = snapshotSchema(schema)
     const resolved = bindingsOf(view)
@@ -750,11 +721,32 @@ export function validateEnv<TShape extends EnvShape>(
       prefixes: resolveNamespacePrefixes(view),
       overrides: [
         ...unusableOverrideIssues(view, resolved),
+        ...unusableMetadataIssues(view, resolved),
         ...coercedBooleanIssues(view, resolved),
         ...protoNamedIssues(resolved)
       ]
     }
   })
+}
+
+/**
+ * Validate as {@link validateEnv} does and also return which declared variables the source supplied.
+ *
+ * @typeParam TShape - The two-level schema shape.
+ * @param schema - A schema produced by `defineEnv`.
+ * @param source - The flat source record, typically the process environment.
+ * @param options - Optional behavior flags, such as strict unknown-key detection.
+ * @returns The parsed output and the provenance of the source, which holds names and never a value.
+ * @throws {BymaxConfigValidationError} When {@link validateEnv} throws it.
+ */
+export function validateEnvTracked<TShape extends EnvShape>(
+  schema: EnvSchema<TShape>,
+  source: EnvSource,
+  options?: EnvValidationOptions
+): { readonly output: EnvOutput<TShape>; readonly provenance: ConfigProvenance } {
+  assertBuiltinsIntact()
+  assertNoPrototypeAccessors('at the start')
+  const { bindings, namespaces, prefixes, overrides } = readSchemaPlan(schema)
   const sourceMap = readSource(source, bindings)
   assertNoPrototypeAccessors('after the source was read')
   // What the schema answers and what its issues hold are the host's code as well.
@@ -772,7 +764,12 @@ export function validateEnv<TShape extends EnvShape>(
     }
     assertNoPrototypeAccessors('after the parse')
     if (result.success) {
-      if (unknown.length === 0 && overrides.length === 0) return copyOfRoot(result.data, namespaces)
+      if (unknown.length === 0 && overrides.length === 0) {
+        return {
+          output: copyOfRoot(result.data, namespaces),
+          provenance: buildProvenance(bindings, sourceMap)
+        }
+      }
       throw libraryError(concatenated([overrides, unknown]))
     }
     const issues = translateIssues(result.error.issues, bindings, prefixes, sourceMap)

@@ -15,6 +15,7 @@
 export {
   BYMAX_CONFIG,
   BYMAX_CONFIG_OPTIONS,
+  BYMAX_CONFIG_PROVENANCE,
   BymaxConfigModule,
   BymaxConfigValidationError,
   ConfigErrorCode,
@@ -27,6 +28,7 @@ export type {
   BymaxConfigModuleOptions,
   ConfigIssue,
   ConfigIssueCode,
+  ConfigProvenance,
   ConfigValidationCode,
   EnvLeaf,
   EnvNamespace,

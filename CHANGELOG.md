@@ -15,6 +15,18 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Added
+
+- `BYMAX_CONFIG_PROVENANCE` and the `ConfigProvenance` type: which declared variables the source supplied. The record holds two read-only sets of variable names, `supplied` (a non-empty string in the source) and `declared` (every variable the schema reads), and never a value. `BymaxConfigModule` provides and exports it beside `BYMAX_CONFIG`.
+- Leaf metadata `secret`, `exposure` and `description`, and namespace metadata `exposure`, `title`, `description` and `group`, read through wrappers like `meta({ env })`. They describe a variable and change neither validation nor the configuration.
+
+### Changed
+
+- **Breaking: a leaf that declares `meta({ secret })` with any value other than `true`, or `meta({ exposure })` with a value outside `'plain'`, `'url'` and `'masked'` (`'plain'` and `'masked'` on a namespace), now fails to boot** with `BYMAX_CONFIG_INVALID` at that leaf. `secret: true` beside `exposure: 'plain'` or `'url'` is refused the same way. An empty or non-string `description`, `title` or `group` is ignored, so every other schema boots as before.
+
+  #### Apply to a derived backend
+  1. Search the schemas for `secret:` and `exposure:` inside `.meta(`. Change `secret: false` to no `secret` key, and `exposure` to `'plain'`, `'url'` or `'masked'`.
+
 ## [1.4.0] - 2026-12-09
 
 ### Changed

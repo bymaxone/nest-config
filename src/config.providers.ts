@@ -18,14 +18,16 @@ import type { FactoryProvider } from '@nestjs/common'
 import { assertBuiltinsIntact } from './builtins'
 import { pin, tagged } from './captured'
 import type { BymaxConfigModuleOptions } from './config.options'
-import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from './config.tokens'
+import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS, BYMAX_CONFIG_PROVENANCE } from './config.tokens'
+import type { ConfigProvenance } from './config.tokens'
 import { deepFreeze } from './deep-freeze'
-import { guarded, toWithheldIssue, validateEnv, withCause } from './env-validator'
+import { guarded, toWithheldIssue, validateEnvTracked, withCause } from './env-validator'
 import { isLibraryError, libraryError } from './errors'
 import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, hasOption, readOption } from './option-read'
 import { assertNoPrototypeAccessors } from './prototype-accessors'
+import { provenanceOf, recordProvenance } from './provenance'
 import type { EnvOutput, EnvSchema, EnvShape } from './types'
 
 /** The stable event of the object message written when the validation fails. */
@@ -186,7 +188,7 @@ export function createValidatedConfig<TShape extends EnvShape>(
         'validate process.env, or pass the source that failed to load'
     )
   }
-  const validated = validateEnv(read.schema, read.source ?? process.env, {
+  const validated = validateEnvTracked(read.schema, read.source ?? process.env, {
     strict: read.strict === true
   })
   // Rules and getters of the source run inside the validation, and Zod collects its issues with built-ins:
@@ -194,7 +196,7 @@ export function createValidatedConfig<TShape extends EnvShape>(
   assertBuiltinsIntact(true)
   let frozen: Readonly<EnvOutput<TShape>>
   try {
-    frozen = deepFreeze(redactRoot(validated))
+    frozen = deepFreeze(redactRoot(validated.output))
   } catch (thrown) {
     throw libraryError([toWithheldIssue('freezing the validated configuration', thrown)])
   }
@@ -202,6 +204,7 @@ export function createValidatedConfig<TShape extends EnvShape>(
   // or a getter among them runs host code, and an accessor it leaves on a shared prototype would answer
   // for the configuration.
   assertNoPrototypeAccessors('after the freeze')
+  recordProvenance(frozen, validated.provenance)
   return frozen
 }
 
@@ -252,4 +255,31 @@ export const bymaxConfigProvider: FactoryProvider = bare({
   provide: BYMAX_CONFIG,
   useFactory: (options: ProvidedOptions) => tagged(provideValidatedConfig(options)),
   inject: [BYMAX_CONFIG_OPTIONS]
+})
+
+/**
+ * The provenance of an injected configuration.
+ *
+ * @param config - The configuration the {@link BYMAX_CONFIG} provider resolved.
+ * @returns The record that validation made for it.
+ * @throws {TypeError} When the object was not validated by this module, which a graph built on
+ * {@link BYMAX_CONFIG} cannot produce.
+ */
+function provenanceFor(config: unknown): ConfigProvenance {
+  const provenance = provenanceOf(config)
+  if (provenance === undefined) {
+    throw new TypeError('BymaxConfigModule: the configuration has no provenance record')
+  }
+  return provenance
+}
+
+/**
+ * Factory provider that registers the provenance of the validated configuration under
+ * {@link BYMAX_CONFIG_PROVENANCE}, read from the record the validation made for the object the
+ * {@link BYMAX_CONFIG} provider resolved, so both describe one parse.
+ */
+export const bymaxConfigProvenanceProvider: FactoryProvider = bare({
+  provide: BYMAX_CONFIG_PROVENANCE,
+  useFactory: provenanceFor,
+  inject: [BYMAX_CONFIG]
 })

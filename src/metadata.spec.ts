@@ -1,0 +1,344 @@
+/**
+ * Unit tests for the leaf and namespace metadata the description surface reads.
+ *
+ * Layer: unit.
+ * Goal: prove that `secret`, `exposure`, `description`, `title` and `group` are read through
+ * wrapper schemas like `meta({ env })`, that an unusable `secret` or `exposure` and a
+ * contradictory pair are refused at boot with a value-free issue, that an unusable display key is
+ * ignored rather than refused, and that every schema written before these keys existed still boots.
+ * Mocks: none.
+ */
+
+import { z } from 'zod'
+
+import { createValidatedConfig } from './config.providers'
+import { defineEnv } from './define-env'
+import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
+import { readLeafMetadata, readNamespaceMetadata } from './metadata'
+import { resolveSourceNames, snapshotSchema } from './source-mapping'
+
+const SENTINEL = 'sentinel-value-must-never-print-0123456789'
+
+/** Boot a schema against a source and return the thrown validation error, or undefined. */
+function bootError(schema: ReturnType<typeof defineEnv>, source: Record<string, string>) {
+  try {
+    createValidatedConfig({ schema, source })
+    return undefined
+  } catch (error) {
+    if (error instanceof BymaxConfigValidationError) return error
+    throw error
+  }
+}
+
+describe('readLeafMetadata', () => {
+  it('reads secret, exposure and description from a bare leaf', () => {
+    /**
+     * Baseline read.
+     *
+     * All three keys sit on the leaf itself; each is returned as declared.
+     */
+    const leaf = z.string().meta({ secret: true, description: 'signing key' })
+    const plain = z.string().meta({ exposure: 'plain' })
+
+    expect(readLeafMetadata(leaf)).toEqual({ secret: true, description: 'signing key' })
+    expect(readLeafMetadata(plain)).toEqual({ exposure: 'plain' })
+  })
+
+  it('reads through wrappers, the outermost usable value winning', () => {
+    /**
+     * Wrapper walk.
+     *
+     * `.default`, `.optional` and `.pipe` build a node around the one that carries the meta, so
+     * the keys are found by walking inward; where two layers declare the same key, the outer one wins.
+     */
+    const inner = z.string().meta({ exposure: 'masked', description: 'inner' })
+    const wrapped = inner.default('x').optional().meta({ exposure: 'plain' })
+    const piped = z.string().meta({ secret: true }).pipe(z.string())
+
+    expect(readLeafMetadata(wrapped)).toEqual({ exposure: 'plain', description: 'inner' })
+    expect(readLeafMetadata(piped)).toEqual({ secret: true })
+  })
+
+  it('returns an empty record for a leaf with no metadata', () => {
+    /**
+     * Nothing declared.
+     *
+     * A schema written before the keys existed answers with no member at all.
+     */
+    expect(readLeafMetadata(z.string())).toEqual({})
+  })
+
+  it('reads z.describe as the description key', () => {
+    /**
+     * Both spellings.
+     *
+     * Zod 4 stores `.describe('…')` under the same `description` key as `meta`.
+     */
+    expect(readLeafMetadata(z.string().describe('where it lives'))).toEqual({
+      description: 'where it lives'
+    })
+  })
+
+  it('ignores an empty or non-string description and keeps looking inward', () => {
+    /**
+     * Lenient display key.
+     *
+     * An empty description is legal Zod and carries no text, so it is skipped and an inner usable
+     * one is still found; a non-string is skipped the same way.
+     */
+    const emptyOuter = z.string().meta({ description: 'inner text' }).optional().describe('')
+    const notString = z.string().meta({ description: 12 as unknown as string })
+
+    expect(readLeafMetadata(emptyOuter)).toEqual({ description: 'inner text' })
+    expect(readLeafMetadata(notString)).toEqual({})
+  })
+
+  it('reads nothing from a planted prototype property', () => {
+    /**
+     * Own-property rule.
+     *
+     * A name planted on `Object.prototype` is not metadata the schema author wrote.
+     */
+    Object.defineProperty(Object.prototype, 'secret', { value: true, configurable: true })
+    try {
+      expect(readLeafMetadata(z.string().meta({ description: 'x' }))).toEqual({ description: 'x' })
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'secret')
+    }
+  })
+})
+
+describe('readNamespaceMetadata', () => {
+  it('reads exposure, title, description and group', () => {
+    /**
+     * Namespace keys.
+     *
+     * The namespace's own metadata, read once through the snapshot view the resolvers use.
+     */
+    const schema = defineEnv({
+      server: z
+        .object({ port: z.string() })
+        .meta({ exposure: 'plain', title: 'Server', description: 'HTTP', group: 'http' })
+    })
+
+    expect(readNamespaceMetadata(snapshotSchema(schema).shape.server!)).toEqual({
+      exposure: 'plain',
+      title: 'Server',
+      description: 'HTTP',
+      group: 'http'
+    })
+  })
+
+  it('ignores an empty or non-string title, description and group', () => {
+    /**
+     * Lenient display keys on a namespace.
+     */
+    const schema = defineEnv({
+      server: z
+        .object({ port: z.string() })
+        .meta({ title: '', description: 3 as unknown as string, group: false as unknown as string })
+    })
+
+    expect(readNamespaceMetadata(snapshotSchema(schema).shape.server!)).toEqual({})
+  })
+
+  it('returns an empty record for a namespace with no metadata', () => {
+    /**
+     * Nothing declared on the namespace.
+     */
+    const schema = defineEnv({ server: z.object({ port: z.string() }) })
+
+    expect(readNamespaceMetadata(snapshotSchema(schema).shape.server!)).toEqual({})
+  })
+})
+
+describe('unusable metadata at boot', () => {
+  const issueOf = (
+    error: BymaxConfigValidationError | undefined,
+    path: string
+  ): { message: string; code: string; variable: string } => {
+    const issue = error?.issues.find((candidate) => candidate.path === path)
+    if (issue === undefined) throw new Error(`no issue at ${path}`)
+    return issue
+  }
+
+  it.each([
+    ['secret: "yes"', { secret: 'yes' }, 'secret'],
+    ['secret: false', { secret: false }, 'secret'],
+    ['secret: 1', { secret: 1 }, 'secret'],
+    ['exposure: "full"', { exposure: 'full' }, 'exposure'],
+    ['exposure: true', { exposure: true }, 'exposure'],
+    ['secret: null', { secret: null }, 'secret'],
+    ['exposure: null', { exposure: null }, 'exposure'],
+    ['secret: {}', { secret: {} }, 'secret']
+  ])('refuses a leaf with %s, naming the key and never a value', (_label, meta, key) => {
+    /**
+     * Strict keys on a leaf.
+     *
+     * `secret` accepts only `true` and `exposure` only the three words, because ignoring a bad value
+     * would leave the leaf less protected than its author meant. The issue is the existing
+     * BYMAX_CONFIG_INVALID, at the leaf, naming the key and the accepted values.
+     */
+    const schema = defineEnv({ db: z.object({ pass: z.string().meta(meta) }) })
+
+    const error = bootError(schema, { DB_PASS: SENTINEL })
+    const issue = issueOf(error, 'db.pass')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.variable).toBe('DB_PASS')
+    expect(issue.message).toContain(`meta({ ${key} })`)
+    expect(JSON.stringify(error?.issues)).not.toContain(SENTINEL)
+  })
+
+  it('refuses an unusable value in a wrapper layer, not only the outer one', () => {
+    /**
+     * Every layer is read.
+     *
+     * The outer layer is usable; the inner one is not. The refusal still names the leaf.
+     */
+    const schema = defineEnv({
+      db: z.object({ pass: z.string().meta({ secret: 'yes' }).default('x').meta({ secret: true }) })
+    })
+
+    expect(issueOf(bootError(schema, {}), 'db.pass').message).toContain('meta({ secret })')
+  })
+
+  it.each([
+    ['plain', 'plain'],
+    ['url', 'url']
+  ])('refuses secret: true together with exposure: %s', (_label, exposure) => {
+    /**
+     * Contradictory pair.
+     *
+     * A secret that is also declared readable cannot mean both; the leaf is refused rather than
+     * resolved by a precedence the author never saw.
+     */
+    const schema = defineEnv({
+      db: z.object({ pass: z.string().meta({ secret: true, exposure }) })
+    })
+
+    const issue = issueOf(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('secret')
+    expect(issue.message).toContain('exposure')
+  })
+
+  it('accepts secret: true with exposure: masked', () => {
+    /**
+     * The one compatible pair.
+     */
+    const schema = defineEnv({
+      db: z.object({ pass: z.string().meta({ secret: true, exposure: 'masked' }) })
+    })
+
+    expect(bootError(schema, { DB_PASS: 'a' })).toBeUndefined()
+  })
+
+  it.each([
+    ['full', 'full'],
+    ['url', 'url'],
+    ['number', 3],
+    ['null', null]
+  ])('refuses a namespace exposure of %s', (_label, exposure) => {
+    /**
+     * Namespace exposure accepts plain and masked only.
+     *
+     * A URL is a property of one value, so it is not a namespace default.
+     */
+    const schema = defineEnv({
+      db: z.object({ host: z.string() }).meta({ exposure })
+    })
+
+    const issue = issueOf(bootError(schema, { DB_HOST: SENTINEL }), 'db')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('meta({ exposure })')
+    expect(issue.variable).toBe('DB')
+  })
+
+  it('reports every unusable leaf in one error, beside the source violations', () => {
+    /**
+     * Aggregation.
+     *
+     * Two unusable leaves and one missing variable arrive together.
+     */
+    const schema = defineEnv({
+      db: z.object({
+        a: z.string().meta({ secret: 'x' }),
+        b: z.string().meta({ exposure: 'y' }),
+        c: z.string()
+      })
+    })
+
+    const paths = bootError(schema, { DB_A: '1', DB_B: '2' })?.issues.map((issue) => issue.path)
+
+    expect(paths).toEqual(expect.arrayContaining(['db.a', 'db.b', 'db.c']))
+  })
+})
+
+describe('schemas written before the keys existed', () => {
+  it.each([
+    ['an empty describe', z.string().describe('')],
+    ['an empty description in meta', z.string().meta({ description: '' })],
+    ['a non-string description', z.string().meta({ description: 7 as unknown as string })],
+    ['a JSON-schema title and examples', z.string().meta({ title: 'T', examples: ['a'] })],
+    ['an unrelated key', z.string().meta({ deprecated: true })],
+    ['secret: true on a masked leaf', z.string().meta({ secret: true })],
+    ['exposure: masked', z.string().meta({ exposure: 'masked' })],
+    ['an env override only', z.string().meta({ env: 'X_VALUE' })],
+    [
+      'secret and exposure written as undefined',
+      z.string().meta({ secret: undefined, exposure: undefined })
+    ]
+  ])('still boots with %s', (_label, leaf) => {
+    /**
+     * Regression for DEC-322.
+     *
+     * Each of these booted before the keys were read. Only `secret` other than `true`, `exposure`
+     * outside the three words and the contradictory pair changed behaviour, and none of them is here.
+     */
+    const schema = defineEnv({ x: z.object({ value: leaf }) })
+
+    expect(bootError(schema, { X_VALUE: 'a' })).toBeUndefined()
+  })
+
+  it('boots a namespace whose title, description and group are empty or not strings', () => {
+    /**
+     * Lenient namespace display keys.
+     */
+    const schema = defineEnv({
+      x: z
+        .object({ value: z.string() })
+        .meta({ title: '', description: 5 as unknown as string, group: null as unknown as string })
+    })
+
+    expect(bootError(schema, { X_VALUE: 'a' })).toBeUndefined()
+  })
+})
+
+describe('resolveSourceNames', () => {
+  it('answers byte for byte the same with and without the metadata keys', () => {
+    /**
+     * Metadata is invisible to the resolver.
+     *
+     * The same shape is declared once bare and once carrying every new key; the bindings it lists are
+     * identical, so tooling that reads them sees no change.
+     */
+    const bare = defineEnv({
+      db: z.object({ pass: z.string(), host: z.string().meta({ env: 'DATABASE_HOST' }) })
+    })
+    const described = defineEnv({
+      db: z
+        .object({
+          pass: z.string().meta({ secret: true, description: 'password' }),
+          host: z.string().meta({ env: 'DATABASE_HOST', exposure: 'plain' })
+        })
+        .meta({ exposure: 'masked', title: 'Database', description: 'Postgres', group: 'data' })
+    })
+
+    expect(JSON.stringify(resolveSourceNames(described))).toBe(
+      JSON.stringify(resolveSourceNames(bare))
+    )
+  })
+})

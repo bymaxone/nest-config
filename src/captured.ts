@@ -81,6 +81,9 @@ const mapIteratorNextOf = ((): (() => IteratorResult<unknown>) => {
 })()
 const weakSetAddOf = WeakSet.prototype.add
 const weakSetHasOf = WeakSet.prototype.has
+const weakMapSetOf = WeakMap.prototype.set
+const weakMapGetOf = WeakMap.prototype.get
+const freezeOf = Object.freeze
 
 /** `Math.max` as it was when the module loaded. */
 export const max = Math.max
@@ -498,4 +501,64 @@ export function pin(value: unknown): PropertyDescriptor {
   descriptor.enumerable = false
   descriptor.configurable = false
   return descriptor
+}
+
+/**
+ * Remember a value under an object key in the weak map.
+ *
+ * @param map - The weak map.
+ * @param key - The object that holds the entry.
+ * @param value - The value to remember.
+ */
+export function weakMapSet<TKey extends object, TValue>(
+  map: WeakMap<TKey, TValue>,
+  key: TKey,
+  value: TValue
+): void {
+  apply(weakMapSetOf, map, [key, value])
+}
+
+/**
+ * The value the weak map holds under a key.
+ *
+ * @param map - The weak map.
+ * @param key - Any value; a non-object holds nothing.
+ * @returns The value, or undefined when the map holds none.
+ */
+export function weakMapGet<TKey extends object, TValue>(
+  map: WeakMap<TKey, TValue>,
+  key: unknown
+): TValue | undefined {
+  return apply(weakMapGetOf, map, [key])
+}
+
+/**
+ * Freeze an object with the `Object.freeze` the module loaded with.
+ *
+ * @param value - The object to freeze.
+ * @returns The same object, frozen.
+ */
+export function frozen<TValue extends object>(value: TValue): Readonly<TValue> {
+  return freezeOf(value)
+}
+
+/** The write a set built by {@link lockedSet} answers with. */
+function refuseSetWrite(): never {
+  throw new TypeError('This set is read-only')
+}
+
+/**
+ * A set that holds the items and refuses every later change: `add`, `delete` and `clear` throw, and the
+ * object is frozen so they cannot be put back. A `Set` keeps its entries in an internal slot that
+ * `Object.freeze` does not reach, so the three mutators are replaced instead.
+ *
+ * @param items - The items the set holds.
+ * @returns The read-only set.
+ */
+export function lockedSet<TItem>(items: readonly TItem[]): ReadonlySet<TItem> {
+  const set = setOf(items)
+  defineProperty(set, 'add', pin(refuseSetWrite))
+  defineProperty(set, 'delete', pin(refuseSetWrite))
+  defineProperty(set, 'clear', pin(refuseSetWrite))
+  return frozen(set)
 }

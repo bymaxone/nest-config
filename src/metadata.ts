@@ -12,7 +12,7 @@
  * @layer Utility
  */
 
-import { append, includes, mapGet, mapOf, setAdd, setHas, setOf } from './captured'
+import { append, dataValueOf, includes, mapGet, mapOf, setAdd, setHas, setOf } from './captured'
 import { ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
@@ -100,6 +100,12 @@ function exposureReader<TWord extends string>(
 /** The sides of a node that hold the very schema it wraps, so what they declare belongs to the leaf. */
 const WRAPPED_SIDES = ['innerType', 'in', 'out'] as const
 
+/** The definition keys that hold a value the author supplied, never a schema, and so are not searched. */
+const VALUE_KEYS: readonly PropertyKey[] = ['defaultValue', 'prefaultValue']
+
+/** The definition keys the walk has always read through, whatever they hold. */
+const READ_THROUGH: readonly PropertyKey[] = ['shape']
+
 /** The keys that decide what may leave the process. */
 const STRICT_KEYS = ['secret', 'exposure'] as const
 
@@ -154,9 +160,17 @@ function nodesIn(held: unknown): OverrideNode[] {
  * @param scan - What this leaf's walk has visited.
  * @param depth - How many objects deep this value sits.
  * @param found - The nodes found so far, added to.
+ * @param through - Whether this value's own properties are read as the host reads them, accessors
+ * included; otherwise only data properties are read, so no accessor of a schema runs.
  * @throws {BymaxConfigValidationError} When the value nests deeper or holds more than the limits allow.
  */
-function schemasHeld(value: unknown, scan: Scan, depth: number, found: OverrideNode[]): void {
+function schemasHeld(
+  value: unknown,
+  scan: Scan,
+  depth: number,
+  found: OverrideNode[],
+  through = false
+): void {
   if (typeof value !== 'object' || value === null) return
   if (isNode(value)) {
     append(found, value)
@@ -164,10 +178,23 @@ function schemasHeld(value: unknown, scan: Scan, depth: number, found: OverrideN
   }
   if (setHas(scan.seen, value)) return
   setAdd(scan.seen, value)
+  countObject(scan)
+  assertWrapperDepth(depth)
+  for (const key of ownKeys(value)) {
+    const held = through ? readOption(value, key) : dataValueOf(value, key)
+    schemasHeld(held, scan, depth + 1, found)
+  }
+}
+
+/**
+ * Count one more object against the limit of a leaf's walk.
+ *
+ * @param scan - What this leaf's walk has visited.
+ * @throws {BymaxConfigValidationError} When the walk has visited more objects than the limit allows.
+ */
+function countObject(scan: Scan): void {
   scan.count += 1
   assertScanBudget(scan.count)
-  assertWrapperDepth(depth)
-  for (const key of ownKeys(value)) schemasHeld(readOption(value, key), scan, depth + 1, found)
 }
 
 /**
@@ -214,9 +241,10 @@ function childrenOf(
   }
   const held: OverrideNode[] = []
   for (const key of ownKeys(def)) {
-    if (!includes(WRAPPED_SIDES as readonly PropertyKey[], key)) {
-      schemasHeld(readOption(def, key), scan, 1, held)
-    }
+    if (includes(WRAPPED_SIDES as readonly PropertyKey[], key) || includes(VALUE_KEYS, key))
+      continue
+    const through = includes(READ_THROUGH, key)
+    schemasHeld(through ? readOption(def, key) : dataValueOf(def, key), scan, 1, held, through)
   }
   if (readOption(def, 'type') === 'lazy') {
     schemasHeld(readOption(node._zod, 'innerType'), scan, 1, held)
@@ -239,6 +267,7 @@ function metadataChain(leaf: OverrideNode): MetadataChain {
   const visit = (node: OverrideNode, belongs: boolean, depth: number): void => {
     if (setHas(scan.seen, node)) return
     setAdd(scan.seen, node)
+    countObject(scan)
     assertWrapperDepth(depth)
     noteNode(node, belongs, chain)
     for (const [child, childBelongs] of childrenOf(node, belongs, scan)) {

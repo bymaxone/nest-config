@@ -393,6 +393,18 @@ function isObjectLike(value: unknown): value is object {
 }
 
 /**
+ * The value of an own data property, read without running an accessor.
+ *
+ * @param holder - The object to read.
+ * @param key - The property key.
+ * @returns The value, or undefined when the key is absent, inherited or an accessor.
+ */
+export function dataValueOf(holder: object, key: PropertyKey): unknown {
+  const found = ownDescriptorOf(holder, key)
+  return found !== undefined && hasOwnOf(found, 'value') ? found.value : undefined
+}
+
+/**
  * The `then` that resolving a promise with `value` would call, found by descriptor along the prototype chain
  * so that no getter runs: only a data property that holds a function counts. A getter on the chain, such as
  * one a host planted on `Object.prototype` to answer once, is not a `then` this library follows.

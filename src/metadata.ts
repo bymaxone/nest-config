@@ -23,7 +23,8 @@ import {
   mapGet,
   mapOf,
   mapSet,
-  setContents
+  setContents,
+  setHas
 } from './captured'
 import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
@@ -135,26 +136,28 @@ interface MetadataChain {
   readonly scattered: string[]
 }
 
+/** The trait Zod records on every schema, and on nothing that is only shaped like one. */
+const SCHEMA_TRAIT = '$ZodType'
+
+const isMapValue = types.isMap
+const isSetValue = types.isSet
+
 /**
  * Whether a value is a schema node the walk can read.
  *
  * @param value - Any value.
- * @returns True when it has `meta` and `_zod`.
+ * @returns True when it has `meta` and a `_zod` whose traits name it a schema.
  */
 function isNode(value: unknown): value is OverrideNode {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    inheritedMemberOf(value, 'meta') &&
-    typeof dataValueOf(value, '_zod') === 'object'
-  )
+  if (typeof value !== 'object' || value === null || !inheritedMemberOf(value, 'meta')) return false
+  const internals = dataValueOf(value, '_zod')
+  if (typeof internals !== 'object' || internals === null) return false
+  const traits = dataValueOf(internals, 'traits')
+  return isSetValue(traits) && setHas(traits, SCHEMA_TRAIT)
 }
 
 /** The own keys of an object, symbols included. */
 const ownKeys = Reflect.ownKeys
-
-const isMapValue = types.isMap
-const isSetValue = types.isSet
 
 /** What a vertex of the walk is: a node of the leaf's own chain, any other node, or a plain object. */
 type Kind = 'own' | 'held' | 'data' | 'read'

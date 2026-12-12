@@ -389,7 +389,7 @@ describe('what the walk reads of a definition', () => {
 
   it('does not take a lookalike for a node, and never calls its meta', () => {
     /**
-     * A node needs a `_zod` object.
+     * A node needs the `_zod` of a schema.
      *
      * An object that has `meta` on its prototype but no `_zod` is not a schema node, so the walk neither
      * calls it nor fails on it when a check holds it.
@@ -408,6 +408,27 @@ describe('what the walk reads of a definition', () => {
 
     expect(readLeafMetadata(leaf)).toEqual({ secret: true })
     expect(calls).toBe(0)
+  })
+})
+
+describe('plain objects that carry the names of a schema node', () => {
+  it.each([
+    ['a text under meta and an empty _zod', { meta: 'display', _zod: {} }],
+    ['a meta function and an empty _zod', { meta: () => 'text', _zod: {} }],
+    ['a definition under _zod', { meta: 'display', _zod: { def: { type: 'string' } } }],
+    ['traits that are not a Set', { meta: 'display', _zod: { traits: ['$ZodType'] } }],
+    ['the traits of no schema', { meta: 'display', _zod: { traits: new Set(['other']) } }]
+  ])('boots with check parameters that hold %s', (_label, held) => {
+    /**
+     * Ordinary data.
+     *
+     * A check's parameters are the author's objects, and the names `meta` and `_zod` do not make one a
+     * schema: only the `$ZodType` trait that Zod records on a schema does.
+     */
+    const leaf = z.string().refine(() => true, { params: { held } })
+    const schema = defineEnv({ db: z.object({ pass: leaf }) })
+
+    expect(bootError(schema, { DB_PASS: 'x' })).toBeUndefined()
   })
 })
 

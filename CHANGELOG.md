@@ -22,7 +22,7 @@ as the GitHub Release body, so each released version needs a matching
 
 ### Changed
 
-- **Behaviour change inside 1.x: the container depth limit now counts schema nodes and plain objects together, along the longest route to a leaf.** A nested `z.object` level now costs more than one, so a deeply nested leaf schema that was read before can be refused with `BYMAX_CONFIG_INVALID` naming the container depth. Each object is counted once however many routes reach it, and a schema past a limit is refused whichever route is met first.
+- **Behaviour change inside 1.x: the container depth limit now counts schema nodes and plain objects together, along the longest route to a leaf.** A nested `z.object` level now costs more than one, so a deeply nested leaf schema that was read before can be refused with `BYMAX_CONFIG_INVALID` naming the container depth. Each object is counted once however many routes reach it, and a schema past a limit is refused whichever route is met first. That holds exactly for a schema without a cycle; for a cyclic one, reachable only through `z.lazy` or a getter, the container limit is approximate and the verdict can differ with the order the keys are met.
 
   #### Apply to a derived backend
   1. Only a deeply nested leaf schema is affected; flatten it or split the namespace.

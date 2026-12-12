@@ -1214,8 +1214,8 @@ boot as `BYMAX_CONFIG_INVALID` at the leaf or namespace, naming the key and neve
 declares `secret: true` may not declare `exposure: 'plain'` or `'url'` either.
 
 A leaf's metadata is read from the leaf, from every wrapper around it, and from both sides of a pipe (so `.pipe()` and
-`z.preprocess()` count). A `secret` or `exposure` declared inside a union, an intersection, a lazy schema, an object field, a template literal or a container
-such as an array cannot be assigned to one leaf, so it is refused at boot instead of ignored; declare it on the leaf
+`z.preprocess()` count). A `secret` or `exposure` declared inside any other schema a leaf holds
+cannot be assigned to one leaf, so it is refused at boot instead of ignored; declare it on the leaf
 itself. Zod itself drops a key that `.meta()` receives as inherited or non-enumerable, so such a key is never seen. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 

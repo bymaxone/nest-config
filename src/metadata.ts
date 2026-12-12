@@ -12,11 +12,11 @@
  * @layer Utility
  */
 
-import { append, includes, mapGet, mapOf } from './captured'
+import { append, includes, mapGet, mapOf, setAdd, setHas, setOf } from './captured'
 import { ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
-import { metaLayers, toScreamingSnake } from './source-mapping'
+import { assertWrapperDepth, toScreamingSnake } from './source-mapping'
 import type { NamespaceView, OverrideNode, SchemaView, SourceBinding } from './source-mapping'
 
 /** How a leaf's value may be described. */
@@ -97,6 +97,135 @@ function exposureReader<TWord extends string>(
   }
 }
 
+/** The sides of a node that hold the very schema it wraps, so what they declare belongs to the leaf. */
+const WRAPPED_SIDES = ['innerType', 'in', 'out'] as const
+
+/** The sides of a node that hold other schemas, whose metadata cannot be assigned to one leaf. */
+const SCATTERED_SIDES = [
+  'options',
+  'left',
+  'right',
+  'element',
+  'items',
+  'rest',
+  'keyType',
+  'valueType'
+] as const
+
+/** The keys that decide what may leave the process. */
+const STRICT_KEYS = ['secret', 'exposure'] as const
+
+/** What the metadata walk of a leaf found. */
+interface MetadataChain {
+  /** The metadata of every node the leaf wraps, outermost first. */
+  readonly layers: Array<Readonly<Record<string, unknown>>>
+  /** The strict keys declared on a node that is not a wrapper of the leaf, each once. */
+  readonly scattered: string[]
+}
+
+/**
+ * Whether a value is a schema node the walk can read.
+ *
+ * @param value - Any value.
+ * @returns True when it has `meta` and `_zod`.
+ */
+function isNode(value: unknown): value is OverrideNode {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof readOption(value, 'meta') === 'function' &&
+    typeof readOption(value, '_zod') === 'object'
+  )
+}
+
+/**
+ * The nodes a side of a definition holds: one node, or the nodes of a list.
+ *
+ * @param held - What the definition holds on that side.
+ * @returns The schema nodes among it.
+ */
+function nodesIn(held: unknown): OverrideNode[] {
+  const nodes: OverrideNode[] = []
+  for (const item of Array.isArray(held) ? held : [held]) {
+    if (isNode(item)) append(nodes, item)
+  }
+  return nodes
+}
+
+/**
+ * Record what one node declares, as a layer of the leaf or as a scattered strict key.
+ *
+ * @param node - The node.
+ * @param belongs - Whether the node is the leaf or something it wraps.
+ * @param chain - The result so far.
+ */
+function noteNode(node: OverrideNode, belongs: boolean, chain: MetadataChain): void {
+  const meta = node.meta()
+  if (meta === undefined) return
+  if (belongs) {
+    append(chain.layers, meta)
+    return
+  }
+  for (const key of STRICT_KEYS) {
+    if (readOption(meta, key) !== undefined && !includes(chain.scattered, key)) {
+      append(chain.scattered, key)
+    }
+  }
+}
+
+/**
+ * The nodes under a node, with whether each still belongs to the leaf.
+ *
+ * A wrapper's inner schema, and both sides of a pipe, belong to the leaf. A union, an intersection, a
+ * lazy schema or a container holds other schemas, which do not.
+ *
+ * @param node - The node.
+ * @param belongs - Whether the node itself belongs to the leaf.
+ * @returns The child nodes in walk order.
+ */
+function childrenOf(
+  node: OverrideNode,
+  belongs: boolean
+): ReadonlyArray<readonly [OverrideNode, boolean]> {
+  const def = node._zod.def
+  const children: Array<readonly [OverrideNode, boolean]> = []
+  for (const side of WRAPPED_SIDES) {
+    for (const child of nodesIn(readOption(def, side))) append(children, [child, belongs])
+  }
+  for (const side of SCATTERED_SIDES) {
+    for (const child of nodesIn(readOption(def, side))) append(children, [child, false])
+  }
+  if (readOption(def, 'type') === 'lazy') {
+    for (const child of nodesIn(readOption(node._zod, 'innerType')))
+      append(children, [child, false])
+  }
+  return children
+}
+
+/**
+ * Walk everything a leaf schema holds and sort its metadata into what belongs to the leaf and what
+ * cannot be assigned to one.
+ *
+ * @param leaf - The leaf schema.
+ * @returns The layers of the wrapped chain, outermost first, and the strict keys found elsewhere.
+ * @throws {BymaxConfigValidationError} When the schema nests deeper than the depth limit.
+ */
+function metadataChain(leaf: OverrideNode): MetadataChain {
+  const chain: MetadataChain = { layers: [], scattered: [] }
+  const seen = setOf<OverrideNode>([])
+  const visit = (node: OverrideNode, belongs: boolean, depth: number): void => {
+    if (setHas(seen, node)) return
+    setAdd(seen, node)
+    assertWrapperDepth(depth)
+    noteNode(node, belongs, chain)
+    for (const [child, childBelongs] of childrenOf(node, belongs)) {
+      visit(child, childBelongs, depth + 1)
+    }
+  }
+  visit(leaf, true, 1)
+  return chain
+}
+
 /**
  * Read what a leaf declares, through its wrappers.
  *
@@ -105,7 +234,7 @@ function exposureReader<TWord extends string>(
  * @throws {BymaxConfigValidationError} When the wrappers nest deeper than the depth limit.
  */
 export function readLeafMetadata(leaf: OverrideNode): LeafMetadata {
-  const layers = metaLayers(leaf)
+  const layers = metadataChain(leaf).layers
   const secret = firstUsable(layers, (meta) =>
     readOption(meta, 'secret') === true ? true : undefined
   )
@@ -122,7 +251,7 @@ export function readLeafMetadata(leaf: OverrideNode): LeafMetadata {
  * Read what a namespace declares.
  *
  * @param namespace - The namespace as the resolvers read it.
- * @returns The usable `exposure`, `title`, `description` and `group`, each only when declared.
+ * @returns The usable `secret`, `exposure`, `title`, `description` and `group`, each only when declared.
  */
 export function readNamespaceMetadata(namespace: NamespaceView): NamespaceMetadata {
   const meta = namespace.meta()
@@ -175,17 +304,38 @@ function unusableLeafKey(
 }
 
 /**
- * The message for a leaf that is a secret and also declares a readable exposure.
+ * The message for a leaf that is a secret, or sits under a namespace that is, and also declares a
+ * readable exposure.
  *
  * @param declared - What the leaf declares.
+ * @param namespaceSecret - Whether the namespace of the leaf declares `secret: true`.
  * @returns The message, or undefined when the pair is not contradictory.
  */
-function contradiction(declared: LeafMetadata): string | undefined {
-  return declared.secret === true &&
-    declared.exposure !== undefined &&
-    declared.exposure !== 'masked'
-    ? `meta({ secret: true }) cannot be combined with meta({ exposure: '${declared.exposure}' }); a secret is described as set or not set only`
+function contradiction(declared: LeafMetadata, namespaceSecret: boolean): string | undefined {
+  if (declared.exposure === undefined || declared.exposure === 'masked') return undefined
+  if (declared.secret === true) {
+    return `meta({ secret: true }) cannot be combined with meta({ exposure: '${declared.exposure}' }); a secret is described as set or not set only`
+  }
+  return namespaceSecret
+    ? `meta({ exposure: '${declared.exposure}' }) cannot be declared under a namespace that declares meta({ secret: true }); a secret is described as set or not set only`
     : undefined
+}
+
+/**
+ * The message for a leaf whose strict metadata cannot be used.
+ *
+ * @param leaf - The leaf schema.
+ * @param namespaceSecret - Whether the namespace of the leaf declares `secret: true`.
+ * @returns The message of the first problem, or undefined when the leaf is usable.
+ * @throws {BymaxConfigValidationError} When the schema nests deeper than the depth limit.
+ */
+function leafProblem(leaf: OverrideNode, namespaceSecret: boolean): string | undefined {
+  const chain = metadataChain(leaf)
+  const [scattered] = chain.scattered
+  if (scattered !== undefined) {
+    return `meta({ ${scattered} }) is declared inside a union, an intersection, a lazy schema or a container, where it cannot be assigned to this leaf; declare it on the leaf itself`
+  }
+  return unusableLeafKey(chain.layers) ?? contradiction(readLeafMetadata(leaf), namespaceSecret)
 }
 
 /**
@@ -241,8 +391,7 @@ export function unusableMetadataIssues(
       })
     }
     for (const [leafKey, leaf] of Object.entries(view.shape)) {
-      const layers = metaLayers(leaf)
-      const message = unusableLeafKey(layers) ?? contradiction(readLeafMetadata(leaf))
+      const message = leafProblem(leaf, readNamespaceMetadata(view).secret === true)
       if (message === undefined) continue
       const path = `${namespace}.${leafKey}`
       append(issues, {

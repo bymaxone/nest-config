@@ -86,7 +86,7 @@ function wrappedBy<TNode>(definition: object): TNode | undefined {
  * @param depth - How many wrappers have been followed so far.
  * @throws {BymaxConfigValidationError} When the depth is past {@link MAX_WRAPPER_DEPTH}.
  */
-function assertWrapperDepth(depth: number): void {
+export function assertWrapperDepth(depth: number): void {
   if (depth > MAX_WRAPPER_DEPTH) {
     throw libraryError([
       {
@@ -103,28 +103,6 @@ function assertWrapperDepth(depth: number): void {
 export interface OverrideNode {
   meta(): Readonly<Record<string, unknown>> | undefined
   readonly _zod: { readonly def: object }
-}
-
-/**
- * The metadata of every layer of a leaf, outermost first, skipping a layer that has none.
- *
- * Zod stores metadata per node and a wrapper builds a new node around the old one, so what a leaf
- * declares is spread over the chain this walk follows, `innerType` or `in` inward, under the depth limit.
- *
- * @param leaf - The leaf schema.
- * @returns The metadata objects, outermost layer first.
- * @throws {BymaxConfigValidationError} When the chain is deeper than {@link MAX_WRAPPER_DEPTH}.
- */
-export function metaLayers(leaf: OverrideNode): ReadonlyArray<Readonly<Record<string, unknown>>> {
-  const layers: Array<Readonly<Record<string, unknown>>> = []
-  let depth = 0
-  for (let node: OverrideNode | undefined = leaf; node !== undefined;) {
-    assertWrapperDepth((depth += 1))
-    const meta = node.meta()
-    if (meta !== undefined) append(layers, meta)
-    node = wrappedBy<OverrideNode>(node._zod.def)
-  }
-  return layers
 }
 
 /**

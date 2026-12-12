@@ -1210,7 +1210,14 @@ every leaf of it as a secret.
 `secret` must be `true` or absent. `exposure` is `'plain'`, `'url'` or `'masked'` on a leaf, and `'plain'` or
 `'masked'` on a namespace. These two decide what may leave the process, so a value that cannot be used is refused at
 boot as `BYMAX_CONFIG_INVALID` at the leaf or namespace, naming the key and never the value, and so is `secret: true` beside
-`exposure: 'plain'` or `'url'` on a leaf, or beside `exposure: 'plain'` on a namespace. `description`, `title` and `group` only label a variable, so an empty or non-string
+`exposure: 'plain'` or `'url'` on a leaf, or beside `exposure: 'plain'` on a namespace. A leaf under a namespace that
+declares `secret: true` may not declare `exposure: 'plain'` or `'url'` either.
+
+A leaf's metadata is read from the leaf, from every wrapper around it, and from both sides of a pipe (so `.pipe()` and
+`z.preprocess()` count). A `secret` or `exposure` declared inside a union, an intersection, a lazy schema or a container
+such as an array cannot be assigned to one leaf, so it is refused at boot instead of ignored; declare it on the leaf
+itself. Metadata that Zod does not keep as an own property of the node, such as a key inherited from a prototype or a
+non-enumerable one, is not seen. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 
 The sources of `BYMAX_CONFIG_UNKNOWN_KEY` are told apart by the issue's fields. Under `strict`, a source variable that

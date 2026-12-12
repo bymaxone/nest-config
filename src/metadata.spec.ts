@@ -38,6 +38,16 @@ function bootError(schema: ReturnType<typeof defineEnv>, source: Record<string, 
   }
 }
 
+/** The issue a boot error reports at a path; the case fails when there is none. */
+function issueOf(
+  error: BymaxConfigValidationError | undefined,
+  path: string
+): { message: string; code: string; variable: string } {
+  const issue = error?.issues.find((candidate) => candidate.path === path)
+  if (issue === undefined) throw new Error(`no issue at ${path}`)
+  return issue
+}
+
 describe('readLeafMetadata', () => {
   it('reads secret, exposure and description from a bare leaf', () => {
     /**
@@ -178,15 +188,6 @@ describe('readNamespaceMetadata', () => {
 })
 
 describe('unusable metadata at boot', () => {
-  const issueOf = (
-    error: BymaxConfigValidationError | undefined,
-    path: string
-  ): { message: string; code: string; variable: string } => {
-    const issue = error?.issues.find((candidate) => candidate.path === path)
-    if (issue === undefined) throw new Error(`no issue at ${path}`)
-    return issue
-  }
-
   it.each([
     ['secret: "yes"', { secret: 'yes' }, 'secret'],
     ['secret: false', { secret: false }, 'secret'],
@@ -416,5 +417,153 @@ describe('resolveSourceNames', () => {
     expect(JSON.stringify(resolveSourceNames(described))).toBe(
       JSON.stringify(resolveSourceNames(bare))
     )
+  })
+})
+
+describe('metadata placed where the leaf walk does not follow a single chain', () => {
+  const secret = { secret: true }
+  const shapes: ReadonlyArray<readonly [string, () => z.ZodType]> = [
+    ['a union', () => z.union([z.string().meta(secret), z.string()])],
+    [
+      'a discriminated union',
+      () =>
+        z.discriminatedUnion('k', [
+          z.object({ k: z.literal('a') }).meta(secret),
+          z.object({ k: z.literal('b') })
+        ])
+    ],
+    ['an intersection', () => z.intersection(z.string().meta(secret), z.string())],
+    ['a lazy schema', () => z.lazy(() => z.string().meta(secret))],
+    ['an array element', () => z.array(z.string().meta(secret))],
+    ['a record value', () => z.record(z.string(), z.string().meta(secret))],
+    ['a tuple item', () => z.tuple([z.string().meta(secret)])]
+  ]
+
+  it.each(shapes)(
+    'refuses a secret that sits inside %s, naming the path and the key',
+    (_label, build) => {
+      /**
+       * Unattributable metadata.
+       *
+       * A key found inside a union, intersection, lazy schema or container cannot be assigned to
+       * one leaf, so honouring or skipping it would both be a guess about what may leave the process;
+       * the boot refuses it, with the path and the key and never a value.
+       */
+      const schema = defineEnv({ db: z.object({ pass: build() }) })
+
+      const issue = issueOf(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')
+
+      expect(issue.code).toBe(ConfigErrorCode.INVALID)
+      expect(issue.variable).toBe('DB_PASS')
+      expect(issue.message).toContain('meta({ secret })')
+      expect(issue.message).not.toContain(SENTINEL)
+    }
+  )
+
+  it.each(shapes)('refuses a bad exposure that sits inside %s', (_label, build) => {
+    /**
+     * Unattributable exposure.
+     *
+     * The same refusal holds for `exposure`, whether or not its value is usable.
+     */
+    const inner = build()
+    const bad = z.union([inner, z.string().meta({ exposure: 'full' })])
+    const schema = defineEnv({ db: z.object({ pass: bad }) })
+
+    const issue = issueOf(bootError(schema, { DB_PASS: SENTINEL }), 'db.pass')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).not.toContain(SENTINEL)
+  })
+
+  it('reads and checks metadata on the output side of a pipe and of a preprocess', () => {
+    /**
+     * Both sides of a pipe.
+     *
+     * `.pipe(inner)` and `z.preprocess(fn, inner)` hold the schema that carries the key on `out`, so
+     * the walk follows `in` and `out`; a usable key is read and an unusable one is refused.
+     */
+    const piped = z.string().pipe(z.string().meta(secret))
+    const pre = z.preprocess((value) => value, z.string().meta(secret))
+
+    expect(readLeafMetadata(piped)).toEqual({ secret: true })
+    expect(readLeafMetadata(pre)).toEqual({ secret: true })
+
+    const badPipe = z.string().pipe(z.string().meta({ secret: false }))
+    const badPre = z.preprocess((value) => value, z.string().meta({ exposure: 'full' }))
+    const schema = defineEnv({ db: z.object({ a: badPipe, b: badPre }) })
+    const error = bootError(schema, { DB_A: SENTINEL, DB_B: SENTINEL })
+
+    expect(issueOf(error, 'db.a').message).toContain('meta({ secret })')
+    expect(issueOf(error, 'db.b').message).toContain('meta({ exposure })')
+  })
+
+  it('still boots a union or lazy leaf that declares no secret or exposure', () => {
+    /**
+     * No regression for plain schemas.
+     *
+     * Only the two strict keys are refused inside these shapes; a description or a plain union boots.
+     */
+    const schema = defineEnv({
+      db: z.object({
+        a: z.union([z.string().meta({ description: 'x' }), z.string()]),
+        b: z.lazy(() => z.string())
+      })
+    })
+
+    expect(bootError(schema, { DB_A: 'a', DB_B: 'b' })).toBeUndefined()
+  })
+
+  it.each([
+    ['url', { exposure: 'url' }],
+    ['plain', { exposure: 'plain' }]
+  ])('refuses a leaf with exposure %s under a namespace that is a secret', (_label, meta) => {
+    /**
+     * Cross-level contradiction.
+     *
+     * A namespace secret makes every leaf a secret, so a leaf that declares a readable exposure
+     * is the contradictory pair; it is refused rather than resolved by a precedence nobody wrote down.
+     */
+    const schema = defineEnv({
+      db: z.object({ url: z.string().meta(meta) }).meta(secret)
+    })
+
+    const issue = issueOf(bootError(schema, { DB_URL: SENTINEL }), 'db.url')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('secret')
+    expect(issue.message).not.toContain(SENTINEL)
+  })
+
+  it('visits a schema that two places share once, and boots a plain exposure outside a secret namespace', () => {
+    /**
+     * Shared node and the compatible plain case.
+     *
+     * An intersection of one schema with itself reaches the same node twice, and a lazy schema may
+     * point back at its own tree; each node is read once, so the walk ends. A leaf that declares
+     * `exposure: 'plain'` under a namespace that is not a secret is not a contradiction.
+     */
+    const shared = z.string().meta({ description: 'shared' })
+    const schema = defineEnv({
+      db: z.object({
+        a: z.intersection(shared, shared),
+        b: z.string().meta({ exposure: 'plain' })
+      })
+    })
+
+    expect(bootError(schema, { DB_A: 'a', DB_B: 'b' })).toBeUndefined()
+  })
+
+  it('boots a masked or secret leaf under a namespace that is a secret', () => {
+    /**
+     * The compatible leaf declarations.
+     */
+    const schema = defineEnv({
+      db: z
+        .object({ a: z.string().meta({ exposure: 'masked' }), b: z.string().meta(secret) })
+        .meta(secret)
+    })
+
+    expect(bootError(schema, { DB_A: 'a', DB_B: 'b' })).toBeUndefined()
   })
 })

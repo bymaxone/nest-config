@@ -415,6 +415,7 @@ describe('plain objects that carry the names of a schema node', () => {
   it.each([
     ['a text under meta and an empty _zod', { meta: 'display', _zod: {} }],
     ['a meta function and an empty _zod', { meta: () => 'text', _zod: {} }],
+    ['a null _zod', { meta: 'display', _zod: null }],
     ['a definition under _zod', { meta: 'display', _zod: { def: { type: 'string' } } }],
     ['traits that are not a Set', { meta: 'display', _zod: { traits: ['$ZodType'] } }],
     ['the traits of no schema', { meta: 'display', _zod: { traits: new Set(['other']) } }]

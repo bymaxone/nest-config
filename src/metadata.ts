@@ -7,8 +7,8 @@
  * Two kinds of key differ in what an unusable value does. `secret` and `exposure` decide what may
  * leave the process, so a value that cannot be understood is a boot issue: ignoring it would leave
  * the leaf less protected than its author meant. The display keys decide nothing about secrecy, so a
- * value that is empty or of the wrong type is skipped, which keeps a schema that used `.describe('')`
- * or its own `title` booting as before.
+ * value that is empty or of the wrong type is skipped, so a schema that uses `.describe('')` or its
+ * own `title` still boots.
  * @layer Utility
  */
 

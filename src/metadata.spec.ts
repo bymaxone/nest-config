@@ -5,7 +5,7 @@
  * Goal: prove that `secret`, `exposure`, `description`, `title` and `group` are read through
  * wrapper schemas like `meta({ env })`, that an unusable `secret` or `exposure` and a
  * contradictory pair are refused at boot with a value-free issue, that an unusable display key is
- * ignored rather than refused, and that every schema written before these keys existed still boots.
+ * ignored rather than refused, and that a schema which declares none of these keys boots.
  * Mocks: none.
  */
 
@@ -83,7 +83,7 @@ describe('readLeafMetadata', () => {
     /**
      * Nothing declared.
      *
-     * A schema written before the keys existed answers with no member at all.
+     * A schema that declares none of the keys answers with no member at all.
      */
     expect(readLeafMetadata(z.string())).toEqual({})
   })
@@ -356,7 +356,7 @@ describe('unusable metadata at boot', () => {
   })
 })
 
-describe('schemas written before the keys existed', () => {
+describe('a schema that declares no strict key, or only supported ones', () => {
   it.each([
     ['an empty describe', z.string().describe('')],
     ['an empty description in meta', z.string().meta({ description: '' })],
@@ -370,12 +370,13 @@ describe('schemas written before the keys existed', () => {
       'secret and exposure written as undefined',
       z.string().meta({ secret: undefined, exposure: undefined })
     ]
-  ])('still boots with %s', (_label, leaf) => {
+  ])('boots with %s', (_label, leaf) => {
     /**
-     * Regression for DEC-322.
+     * Display keys and unrelated metadata never stop a boot.
      *
-     * Each of these booted before the keys were read. Only `secret` other than `true`, `exposure`
-     * outside the three words and the contradictory pair changed behaviour, and none of them is here.
+     * A leaf with an absent strict key, an unrelated key or a supported strict value boots. Only
+     * `secret` other than `true`, `exposure` outside the three words and the contradictory pair are
+     * refused, and none of them is here.
      */
     const schema = defineEnv({ x: z.object({ value: leaf }) })
 
@@ -531,9 +532,9 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     expect(issueOf(error, 'db.b').message).toContain('meta({ exposure })')
   })
 
-  it('still boots a union or lazy leaf that declares no secret or exposure', () => {
+  it('boots a union or lazy leaf that declares no secret or exposure', () => {
     /**
-     * No regression for plain schemas.
+     * A plain schema, which declares neither key, is not refused.
      *
      * Only the two strict keys are refused inside these shapes; a description or a plain union boots.
      */

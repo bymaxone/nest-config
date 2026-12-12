@@ -283,7 +283,7 @@ describe('a cycle at the container limit', () => {
     expect(readLeafMetadata(arraysOver(loop, 255))).toEqual({})
   })
 
-  it('still refuses one more container over it', () => {
+  it('refuses one more container over it', () => {
     /** The same chain with one more array is 257 vertices, and is refused. */
     expect(() => readLeafMetadata(arraysOver(loop, 256))).toThrow('containers deeper than 256')
   })

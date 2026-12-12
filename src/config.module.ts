@@ -19,9 +19,13 @@ import type {
   BymaxConfigForRootOptions
 } from './config.module-definition'
 import type { BymaxConfigModuleOptions } from './config.options'
-import { assertBoolean, bymaxConfigProvider } from './config.providers'
+import {
+  assertBoolean,
+  bymaxConfigProvenanceProvider,
+  bymaxConfigProvider
+} from './config.providers'
 import { ConfigService } from './config.service'
-import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from './config.tokens'
+import { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS, BYMAX_CONFIG_PROVENANCE } from './config.tokens'
 import { guarded, guardedResolve } from './env-validator'
 import { ConfigErrorCode, libraryError } from './errors'
 import { bare, hasOption, readOption } from './option-read'
@@ -326,9 +330,10 @@ export class BymaxConfigModule extends ConfigurableModuleClass {
       providers: appendTo(
         definition.providers?.map(readOptionsOf),
         bymaxConfigProvider,
+        bymaxConfigProvenanceProvider,
         ConfigService
       ),
-      exports: appendTo(definition.exports, BYMAX_CONFIG, ConfigService)
+      exports: appendTo(definition.exports, BYMAX_CONFIG, BYMAX_CONFIG_PROVENANCE, ConfigService)
     })
   }
 }

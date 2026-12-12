@@ -15,6 +15,18 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Added
+
+- `BYMAX_CONFIG_PROVENANCE` and the `ConfigProvenance` type: which declared variables the source supplied. The record holds two read-only sets of variable names, `supplied` (a non-empty string in the source) and `declared` (every variable the schema reads), and never a value. `BymaxConfigModule` provides and exports it beside `BYMAX_CONFIG`.
+- Leaf metadata `secret`, `exposure` and `description`, read through wrappers like `meta({ env })`, and namespace metadata `secret`, `exposure`, `title`, `description` and `group`. They describe a variable and change neither validation nor the configuration. `meta({ secret: true })` on a namespace marks every leaf of it as a secret; the key had no meaning on a namespace before.
+
+### Changed
+
+- **Breaking: a leaf that declares `meta({ secret })` with any value other than `true`, or `meta({ exposure })` with a value outside `'plain'`, `'url'` and `'masked'` (`'plain'` and `'masked'` on a namespace), now fails to boot** with `BYMAX_CONFIG_INVALID` at that leaf or namespace. `secret: true` beside `exposure: 'plain'` or `'url'` is refused the same way, as are `secret` other than `true` on a namespace and `secret: true` beside `exposure: 'plain'` on a namespace. A leaf that declares `exposure: 'plain'` or `'url'` under a namespace with `secret: true` is refused, and so is a `secret` or `exposure` declared inside any schema a leaf holds other than its wrappers and the sides of a pipe, where it could never be assigned to a leaf; before, both booted and the key was ignored. A lazy schema that builds a new node on every call, an unbounded schema, is refused with the depth error because a strict key below it cannot be ruled out. The search covers every property of a schema's definition, so a key inside a check, a symbol-keyed field or any nested object is found too; a leaf schema that holds more than 100000 objects, or nests containers deeper than 256, is refused. A `z.lazy` getter on a leaf runs once at boot, and one that throws is refused at that leaf with its message withheld. Metadata on either side of a pipe or a `z.preprocess` is now read. An empty or non-string `description`, `title` or `group` is ignored, so every other schema boots as before.
+
+  #### Apply to a derived backend
+  1. Search the schemas for `secret:` and `exposure:` inside `.meta(`. Change `secret: false` to no `secret` key, and `exposure` to `'plain'`, `'url'` or `'masked'`.
+
 ## [1.4.0] - 2026-12-09
 
 ### Changed

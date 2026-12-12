@@ -53,7 +53,7 @@ export interface NamespacePrefix {
  * @param segment - A single camelCase or lowercase path segment.
  * @returns The segment as one or more underscore-joined uppercase words.
  */
-function toScreamingSnake(segment: string): string {
+export function toScreamingSnake(segment: string): string {
   return (
     segment
       .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -86,7 +86,7 @@ function wrappedBy<TNode>(definition: object): TNode | undefined {
  * @param depth - How many wrappers have been followed so far.
  * @throws {BymaxConfigValidationError} When the depth is past {@link MAX_WRAPPER_DEPTH}.
  */
-function assertWrapperDepth(depth: number): void {
+export function assertWrapperDepth(depth: number): void {
   if (depth > MAX_WRAPPER_DEPTH) {
     throw libraryError([
       {
@@ -99,10 +99,71 @@ function assertWrapperDepth(depth: number): void {
   }
 }
 
+/** How deep plain objects and lists may nest inside what a schema holds; deeper is refused. */
+const MAX_CONTAINER_DEPTH = 256
+
+/**
+ * Refuse a container nested deeper than any schema a person writes.
+ *
+ * @param depth - How many objects deep the value sits.
+ * @throws {BymaxConfigValidationError} When the depth is past {@link MAX_CONTAINER_DEPTH}.
+ */
+export function assertContainerDepth(depth: number): void {
+  if (depth > MAX_CONTAINER_DEPTH) {
+    throw libraryError([
+      {
+        path: '',
+        variable: '(schema)',
+        code: ConfigErrorCode.INVALID,
+        message: `a leaf schema nests containers deeper than ${MAX_CONTAINER_DEPTH}`
+      }
+    ])
+  }
+}
+
+/**
+ * The refusal of a lazy schema whose getter threw while the metadata walk read it.
+ *
+ * @returns The library error; the thrown message is withheld because it can carry a value.
+ */
+export function lazyThrewError(): Error {
+  return libraryError([
+    {
+      path: '',
+      variable: '(schema)',
+      code: ConfigErrorCode.INVALID,
+      message:
+        'a lazy schema threw while it was read; its message is withheld because it can carry the value'
+    }
+  ])
+}
+
+/** The most objects the metadata walk of one leaf may visit; a schema that holds more is refused. */
+const MAX_SCANNED_OBJECTS = 100_000
+
+/**
+ * Refuse a leaf schema that holds more objects than any schema a person writes.
+ *
+ * @param count - How many objects the walk of this leaf has visited so far.
+ * @throws {BymaxConfigValidationError} When the count is past {@link MAX_SCANNED_OBJECTS}.
+ */
+export function assertScanBudget(count: number): void {
+  if (count > MAX_SCANNED_OBJECTS) {
+    throw libraryError([
+      {
+        path: '',
+        variable: '(schema)',
+        code: ConfigErrorCode.INVALID,
+        message: `a leaf schema holds more than ${MAX_SCANNED_OBJECTS} objects`
+      }
+    ])
+  }
+}
+
 /** A schema node as far as the override walk needs it: its metadata and what it wraps. */
-interface OverrideNode {
-  meta(): { env?: unknown } | undefined
-  readonly _zod: { readonly def: { readonly innerType?: OverrideNode; readonly in?: OverrideNode } }
+export interface OverrideNode {
+  meta(): Readonly<Record<string, unknown>> | undefined
+  readonly _zod: { readonly def: object }
 }
 
 /**

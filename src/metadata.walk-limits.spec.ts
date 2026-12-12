@@ -62,7 +62,7 @@ describe('the wrapper depth of a leaf', () => {
 })
 
 describe('a schema that refers to itself', () => {
-  it('is walked once when a lazy schema returns itself', () => {
+  it('ends, reading nothing, when a lazy schema returns itself', () => {
     /**
      * Cycle through a node.
      *
@@ -74,7 +74,7 @@ describe('a schema that refers to itself', () => {
     expect(readLeafMetadata(loop)).toEqual({})
   })
 
-  it('is walked once when an object schema holds itself through a getter', () => {
+  it('ends, reading nothing, when an object schema holds itself through a getter', () => {
     /**
      * Cycle through an object.
      *
@@ -160,7 +160,7 @@ describe('a schema reached by a shallow route and a deep one', () => {
 })
 
 describe('a schema shared along many routes of equal depth', () => {
-  it('is walked once, not once per route', () => {
+  it('is not walked once per route', () => {
     /**
      * Cost of a shared node.
      *
@@ -173,7 +173,7 @@ describe('a schema shared along many routes of equal depth', () => {
     expect(readLeafMetadata(level)).toEqual({})
   })
 
-  it('walks each vertex once when routes of every depth reach it', () => {
+  it('is not walked route by route when routes of every depth reach it', () => {
     /**
      * Cost of routes of many depths.
      *

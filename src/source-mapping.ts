@@ -99,6 +99,28 @@ export function assertWrapperDepth(depth: number): void {
   }
 }
 
+/** The most objects the metadata walk of one leaf may visit; a schema that holds more is refused. */
+const MAX_SCANNED_OBJECTS = 10_000
+
+/**
+ * Refuse a leaf schema that holds more objects than any schema a person writes.
+ *
+ * @param count - How many objects the walk of this leaf has visited so far.
+ * @throws {BymaxConfigValidationError} When the count is past {@link MAX_SCANNED_OBJECTS}.
+ */
+export function assertScanBudget(count: number): void {
+  if (count > MAX_SCANNED_OBJECTS) {
+    throw libraryError([
+      {
+        path: '',
+        variable: '(schema)',
+        code: ConfigErrorCode.INVALID,
+        message: `a leaf schema holds more than ${MAX_SCANNED_OBJECTS} objects`
+      }
+    ])
+  }
+}
+
 /** A schema node as far as the override walk needs it: its metadata and what it wraps. */
 export interface OverrideNode {
   meta(): Readonly<Record<string, unknown>> | undefined

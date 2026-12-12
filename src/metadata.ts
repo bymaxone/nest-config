@@ -16,7 +16,7 @@ import { append, includes, mapGet, mapOf, setAdd, setHas, setOf } from './captur
 import { ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
-import { assertWrapperDepth, toScreamingSnake } from './source-mapping'
+import { assertScanBudget, assertWrapperDepth, toScreamingSnake } from './source-mapping'
 import type { NamespaceView, OverrideNode, SchemaView, SourceBinding } from './source-mapping'
 
 /** How a leaf's value may be described. */
@@ -126,24 +126,48 @@ function isNode(value: unknown): value is OverrideNode {
   )
 }
 
+/** The own keys of an object, symbols included. */
+const ownKeys = Reflect.ownKeys
+
+/** What the walk of one leaf has visited: every node and every object it has looked inside. */
+interface Scan {
+  readonly seen: Set<object>
+  count: number
+}
+
 /**
- * The nodes a side of a definition holds: one node, the nodes of a list, or the nodes held by the
- * values of a plain object such as an object schema's shape.
+ * The schema node a wrapped side of a definition holds, as a list of zero or one.
  *
  * @param held - What the definition holds on that side.
- * @returns The schema nodes among it.
+ * @returns The node, or nothing when the side holds no schema.
  */
 function nodesIn(held: unknown): OverrideNode[] {
-  const nodes: OverrideNode[] = []
-  let items: unknown[] = [held]
-  if (Array.isArray(held)) items = held
-  else if (typeof held === 'object' && held !== null && !isNode(held)) {
-    items = Object.keys(held).map((key) => readOption(held, key))
+  return isNode(held) ? [held] : []
+}
+
+/**
+ * Collect every schema node held anywhere inside a value, however deep: in lists, in plain objects such
+ * as an object schema's shape, under symbol keys, and inside a check's own definition. A node is not
+ * entered here; the walk of the leaf visits it as a node of its own.
+ *
+ * @param value - Anything a definition holds.
+ * @param scan - What this leaf's walk has visited.
+ * @param depth - How many objects deep this value sits.
+ * @param found - The nodes found so far, added to.
+ * @throws {BymaxConfigValidationError} When the value nests deeper or holds more than the limits allow.
+ */
+function schemasHeld(value: unknown, scan: Scan, depth: number, found: OverrideNode[]): void {
+  if (typeof value !== 'object' || value === null) return
+  if (isNode(value)) {
+    append(found, value)
+    return
   }
-  for (const item of items) {
-    if (isNode(item)) append(nodes, item)
-  }
-  return nodes
+  if (setHas(scan.seen, value)) return
+  setAdd(scan.seen, value)
+  scan.count += 1
+  assertScanBudget(scan.count)
+  assertWrapperDepth(depth)
+  for (const key of ownKeys(value)) schemasHeld(readOption(value, key), scan, depth + 1, found)
 }
 
 /**
@@ -170,30 +194,34 @@ function noteNode(node: OverrideNode, belongs: boolean, chain: MetadataChain): v
 /**
  * The nodes under a node, with whether each still belongs to the leaf.
  *
- * A wrapper's inner schema, and both sides of a pipe, belong to the leaf. A union, an intersection, a
- * lazy schema or a container holds other schemas, which do not.
+ * A wrapper's inner schema, and both sides of a pipe, belong to the leaf. Every other schema the node
+ * holds, under any key of its definition, does not.
  *
  * @param node - The node.
  * @param belongs - Whether the node itself belongs to the leaf.
+ * @param scan - What this leaf's walk has visited.
  * @returns The child nodes in walk order.
  */
 function childrenOf(
   node: OverrideNode,
-  belongs: boolean
+  belongs: boolean,
+  scan: Scan
 ): ReadonlyArray<readonly [OverrideNode, boolean]> {
   const def = node._zod.def
   const children: Array<readonly [OverrideNode, boolean]> = []
   for (const side of WRAPPED_SIDES) {
     for (const child of nodesIn(readOption(def, side))) append(children, [child, belongs])
   }
-  for (const side of Object.keys(def)) {
-    if (includes(WRAPPED_SIDES as readonly string[], side)) continue
-    for (const child of nodesIn(readOption(def, side))) append(children, [child, false])
+  const held: OverrideNode[] = []
+  for (const key of ownKeys(def)) {
+    if (!includes(WRAPPED_SIDES as readonly PropertyKey[], key)) {
+      schemasHeld(readOption(def, key), scan, 1, held)
+    }
   }
   if (readOption(def, 'type') === 'lazy') {
-    for (const child of nodesIn(readOption(node._zod, 'innerType')))
-      append(children, [child, false])
+    schemasHeld(readOption(node._zod, 'innerType'), scan, 1, held)
   }
+  for (const child of held) append(children, [child, false])
   return children
 }
 
@@ -203,17 +231,17 @@ function childrenOf(
  *
  * @param leaf - The leaf schema.
  * @returns The layers of the wrapped chain, outermost first, and the strict keys found elsewhere.
- * @throws {BymaxConfigValidationError} When the schema nests deeper than the depth limit.
+ * @throws {BymaxConfigValidationError} When the schema nests deeper or holds more than the limits allow.
  */
 function metadataChain(leaf: OverrideNode): MetadataChain {
   const chain: MetadataChain = { layers: [], scattered: [] }
-  const seen = setOf<OverrideNode>([])
+  const scan: Scan = { seen: setOf<object>([]), count: 0 }
   const visit = (node: OverrideNode, belongs: boolean, depth: number): void => {
-    if (setHas(seen, node)) return
-    setAdd(seen, node)
+    if (setHas(scan.seen, node)) return
+    setAdd(scan.seen, node)
     assertWrapperDepth(depth)
     noteNode(node, belongs, chain)
-    for (const [child, childBelongs] of childrenOf(node, belongs)) {
+    for (const [child, childBelongs] of childrenOf(node, belongs, scan)) {
       visit(child, childBelongs, depth + 1)
     }
   }

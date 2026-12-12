@@ -10,6 +10,8 @@
  */
 
 import { z } from 'zod'
+import { _property } from 'zod/v4/core'
+import type { $ZodCheck } from 'zod/v4/core'
 
 import { createValidatedConfig } from './config.providers'
 import { defineEnv } from './define-env'
@@ -420,6 +422,12 @@ describe('resolveSourceNames', () => {
   })
 })
 
+/** A check whose definition holds whatever extra fields the case needs, beside its own name. */
+function checkHolding(extra: object): $ZodCheck<string> {
+  const def = { check: 'custom', ...extra } as const
+  return { _zod: { def, check: () => undefined, onattach: [] } }
+}
+
 describe('metadata placed where the leaf walk does not follow a single chain', () => {
   const secret = { secret: true }
   const parseJson = (text: unknown): unknown => JSON.parse(String(text))
@@ -449,6 +457,18 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     [
       'an object catchall',
       (meta) => z.preprocess(parseJson, z.object({}).catchall(z.string().meta(meta)))
+    ],
+    [
+      'a schema a check holds',
+      (meta) => z.object({ token: z.string() }).check(_property('token', z.string().meta(meta)))
+    ],
+    [
+      'a symbol-keyed object field',
+      (meta) => z.object({ [Symbol('token')]: z.string().meta(meta) })
+    ],
+    [
+      'a schema nested two objects deep in a check definition',
+      (meta) => z.string().check(checkHolding({ outer: { inner: [z.string().meta(meta)] } }))
     ],
     ['a template literal part', (meta) => z.templateLiteral([z.string().meta(meta), '-x'])]
   ]
@@ -571,6 +591,55 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     expect(
       bootError(schema, { DB_A: 'a', DB_B: 'b', DB_C: '{"k":[1]}', DB_D: '["x"]' })
     ).toBeUndefined()
+  })
+
+  it('boots a leaf whose check definition shares an object or points back at itself', () => {
+    /**
+     * Shared and cyclic objects.
+     *
+     * An object a definition holds twice, or one that holds itself, is looked inside once, so the
+     * walk ends and the leaf boots.
+     */
+    const shared = { label: 'shared' }
+    const loop: Record<string, unknown> = { shared }
+    loop['self'] = loop
+    const checked = z.string().check(checkHolding({ first: shared, second: shared, loop }))
+
+    expect(
+      bootError(defineEnv({ db: z.object({ pass: checked }) }), { DB_PASS: 'x' })
+    ).toBeUndefined()
+  })
+
+  it('refuses a leaf schema that holds more objects than the walk will visit', () => {
+    /**
+     * Bounded walk.
+     *
+     * The walk keeps every object it has looked inside, so the cost of a boot is bounded by what a
+     * schema holds; a definition holding ten thousand and one objects is refused, naming no value.
+     */
+    const crowd = Array.from({ length: 10_001 }, () => ({}))
+    const heavy = z.string().check(checkHolding({ crowd }))
+    const schema = defineEnv({ db: z.object({ pass: heavy }) })
+
+    const error = bootError(schema, { DB_PASS: SENTINEL })
+
+    expect(error?.issues[0]?.message).toContain('more than 10000 objects')
+  })
+
+  it('refuses a container nested deeper than the depth limit', () => {
+    /**
+     * Bounded depth.
+     *
+     * A definition that nests plain objects past the wrapper depth limit is refused with the same
+     * error a deep wrapper chain gives.
+     */
+    let nested: object = {}
+    for (let level = 0; level < 70; level += 1) nested = { nested }
+    const deep = z.string().check(checkHolding({ nested }))
+
+    const error = bootError(defineEnv({ db: z.object({ pass: deep }) }), { DB_PASS: SENTINEL })
+
+    expect(error?.issues[0]?.message).toContain('deeper than 64')
   })
 
   it('refuses a lazy schema that builds a new node on every call', () => {

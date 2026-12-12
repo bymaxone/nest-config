@@ -1216,7 +1216,9 @@ declares `secret: true` may not declare `exposure: 'plain'` or `'url'` either.
 A leaf's metadata is read from the leaf, from every wrapper around it, and from both sides of a pipe (so `.pipe()` and
 `z.preprocess()` count). A `secret` or `exposure` declared inside any other schema a leaf holds
 cannot be assigned to one leaf, so it is refused at boot instead of ignored; declare it on the leaf
-itself. Zod itself drops a key that `.meta()` receives as inherited or non-enumerable, so such a key is never seen. `description`, `title` and `group` only label a variable, so an empty or non-string
+itself. The search looks inside every property of a schema's definition, symbol keys, lists, plain objects and
+checks included, so a schema is found wherever Zod keeps it. Each leaf visits at most 10000 objects and nests at
+most 64 deep; a schema past either limit is refused at boot. Zod itself drops a key that `.meta()` receives as inherited or non-enumerable, so such a key is never seen. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 
 The sources of `BYMAX_CONFIG_UNKNOWN_KEY` are told apart by the issue's fields. Under `strict`, a source variable that

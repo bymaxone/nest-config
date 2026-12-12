@@ -12,11 +12,27 @@
  * @layer Utility
  */
 
-import { append, dataValueOf, includes, mapGet, mapOf, setAdd, setHas, setOf } from './captured'
-import { ConfigErrorCode } from './errors'
+import {
+  append,
+  dataValueOf,
+  includes,
+  inheritedMemberOf,
+  mapGet,
+  mapOf,
+  setAdd,
+  setHas,
+  setOf
+} from './captured'
+import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
-import { assertScanBudget, assertWrapperDepth, toScreamingSnake } from './source-mapping'
+import {
+  assertContainerDepth,
+  assertScanBudget,
+  assertWrapperDepth,
+  lazyThrewError,
+  toScreamingSnake
+} from './source-mapping'
 import type { NamespaceView, OverrideNode, SchemaView, SourceBinding } from './source-mapping'
 
 /** How a leaf's value may be described. */
@@ -103,7 +119,7 @@ const WRAPPED_SIDES = ['innerType', 'in', 'out'] as const
 /** The definition keys that hold a value the author supplied, never a schema, and so are not searched. */
 const VALUE_KEYS: readonly PropertyKey[] = ['defaultValue', 'prefaultValue']
 
-/** The definition keys the walk has always read through, whatever they hold. */
+/** The definition keys whose own fields are read as the host reads them, accessors included. */
 const READ_THROUGH: readonly PropertyKey[] = ['shape']
 
 /** The keys that decide what may leave the process. */
@@ -127,8 +143,8 @@ function isNode(value: unknown): value is OverrideNode {
   return (
     typeof value === 'object' &&
     value !== null &&
-    typeof readOption(value, 'meta') === 'function' &&
-    typeof readOption(value, '_zod') === 'object'
+    inheritedMemberOf(value, 'meta') &&
+    typeof dataValueOf(value, '_zod') === 'object'
   )
 }
 
@@ -179,7 +195,7 @@ function schemasHeld(
   if (setHas(scan.seen, value)) return
   setAdd(scan.seen, value)
   countObject(scan)
-  assertWrapperDepth(depth)
+  assertContainerDepth(depth)
   for (const key of ownKeys(value)) {
     const held = through ? readOption(value, key) : dataValueOf(value, key)
     schemasHeld(held, scan, depth + 1, found)
@@ -219,6 +235,21 @@ function noteNode(node: OverrideNode, belongs: boolean, chain: MetadataChain): v
 }
 
 /**
+ * The schema a lazy node builds, read once.
+ *
+ * @param node - The lazy node.
+ * @returns What its getter returned.
+ * @throws {BymaxConfigValidationError} When the getter throws; the thrown message is withheld.
+ */
+function lazyInner(node: OverrideNode): unknown {
+  try {
+    return readOption(node._zod, 'innerType')
+  } catch {
+    throw lazyThrewError()
+  }
+}
+
+/**
  * The nodes under a node, with whether each still belongs to the leaf.
  *
  * A wrapper's inner schema, and both sides of a pipe, belong to the leaf. Every other schema the node
@@ -243,12 +274,9 @@ function childrenOf(
   for (const key of ownKeys(def)) {
     if (includes(WRAPPED_SIDES as readonly PropertyKey[], key) || includes(VALUE_KEYS, key))
       continue
-    const through = includes(READ_THROUGH, key)
-    schemasHeld(through ? readOption(def, key) : dataValueOf(def, key), scan, 1, held, through)
+    schemasHeld(readOption(def, key), scan, 1, held, includes(READ_THROUGH, key))
   }
-  if (readOption(def, 'type') === 'lazy') {
-    schemasHeld(readOption(node._zod, 'innerType'), scan, 1, held)
-  }
+  if (readOption(def, 'type') === 'lazy') schemasHeld(lazyInner(node), scan, 1, held)
   for (const child of held) append(children, [child, false])
   return children
 }
@@ -264,17 +292,18 @@ function childrenOf(
 function metadataChain(leaf: OverrideNode): MetadataChain {
   const chain: MetadataChain = { layers: [], scattered: [] }
   const scan: Scan = { seen: setOf<object>([]), count: 0 }
-  const visit = (node: OverrideNode, belongs: boolean, depth: number): void => {
+  const visit = (node: OverrideNode, belongs: boolean, wrapped: number, depth: number): void => {
     if (setHas(scan.seen, node)) return
     setAdd(scan.seen, node)
     countObject(scan)
-    assertWrapperDepth(depth)
+    assertWrapperDepth(wrapped)
+    assertContainerDepth(depth)
     noteNode(node, belongs, chain)
     for (const [child, childBelongs] of childrenOf(node, belongs, scan)) {
-      visit(child, childBelongs, depth + 1)
+      visit(child, childBelongs, childBelongs ? wrapped + 1 : wrapped, depth + 1)
     }
   }
-  visit(leaf, true, 1)
+  visit(leaf, true, 1, 1)
   return chain
 }
 
@@ -414,6 +443,23 @@ function unusableNamespaceKey(namespace: NamespaceView): string | undefined {
 }
 
 /**
+ * The problem with a leaf's metadata, with a refusal the walk itself raised (a limit, a lazy getter that
+ * threw) reported as the problem of this leaf so the issue names its path.
+ *
+ * @param leaf - The leaf schema.
+ * @param secretNamespace - Whether the namespace holding the leaf is a secret.
+ * @returns The problem message, or undefined when the leaf is usable.
+ */
+function leafProblemOrRefusal(leaf: OverrideNode, secretNamespace: boolean): string | undefined {
+  try {
+    return leafProblem(leaf, secretNamespace)
+  } catch (error) {
+    if (error instanceof BymaxConfigValidationError) return error.issues[0]?.message
+    throw error
+  }
+}
+
+/**
  * Find every `secret` and `exposure` a schema declares that cannot be used.
  *
  * Both are checked on every leaf, through every wrapper layer, and on every namespace, and the pair
@@ -443,7 +489,7 @@ export function unusableMetadataIssues(
       })
     }
     for (const [leafKey, leaf] of Object.entries(view.shape)) {
-      const message = leafProblem(leaf, readNamespaceMetadata(view).secret === true)
+      const message = leafProblemOrRefusal(leaf, readNamespaceMetadata(view).secret === true)
       if (message === undefined) continue
       const path = `${namespace}.${leafKey}`
       append(issues, {

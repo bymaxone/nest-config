@@ -393,6 +393,26 @@ function isObjectLike(value: unknown): value is object {
 }
 
 /**
+ * Whether an object has a member that an own accessor does not supply, found by descriptor so that no
+ * getter runs. An own property must be data; one inherited from a prototype may be a method or the
+ * accessor a class defines for it, which is how Zod exposes `meta`.
+ *
+ * @param holder - The object to inspect.
+ * @param key - The property key.
+ * @returns True when the key is an own data property or is defined on a prototype below `Object.prototype`.
+ */
+export function inheritedMemberOf(holder: object, key: PropertyKey): boolean {
+  const own = ownDescriptorOf(holder, key)
+  if (own !== undefined) return hasOwnOf(own, 'value')
+  let at = prototypeOf(holder) as object | null
+  while (at !== null && at !== ObjectPrototype) {
+    if (hasOwnOf(at, key)) return true
+    at = prototypeOf(at) as object | null
+  }
+  return false
+}
+
+/**
  * The value of an own data property, read without running an accessor.
  *
  * @param holder - The object to read.

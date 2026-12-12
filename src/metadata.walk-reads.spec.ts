@@ -110,15 +110,15 @@ describe('what the leaf walk does not read', () => {
     /**
      * Nodes count too.
      *
-     * A union of ten thousand and one distinct schemas is as wide as ten thousand and one objects,
+     * A union of a hundred thousand and one distinct schemas is as wide as a hundred thousand and one objects,
      * and is refused with the same message.
      */
-    const options = Array.from({ length: 10_001 }, () => z.string())
+    const options = Array.from({ length: 100_001 }, () => z.string())
     const wide = z.union(options as [z.ZodString, z.ZodString])
     const schema = defineEnv({ db: z.object({ pass: wide }) })
 
     const error = bootError(schema, { DB_PASS: SENTINEL })
 
-    expect(error?.issues[0]?.message).toContain('more than 10000 objects')
+    expect(error?.issues[0]?.message).toContain('more than 100000 objects')
   })
 })

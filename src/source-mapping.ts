@@ -99,8 +99,47 @@ export function assertWrapperDepth(depth: number): void {
   }
 }
 
+/** How deep plain objects and lists may nest inside what a schema holds; deeper is refused. */
+const MAX_CONTAINER_DEPTH = 256
+
+/**
+ * Refuse a container nested deeper than any schema a person writes.
+ *
+ * @param depth - How many objects deep the value sits.
+ * @throws {BymaxConfigValidationError} When the depth is past {@link MAX_CONTAINER_DEPTH}.
+ */
+export function assertContainerDepth(depth: number): void {
+  if (depth > MAX_CONTAINER_DEPTH) {
+    throw libraryError([
+      {
+        path: '',
+        variable: '(schema)',
+        code: ConfigErrorCode.INVALID,
+        message: `a leaf schema nests containers deeper than ${MAX_CONTAINER_DEPTH}`
+      }
+    ])
+  }
+}
+
+/**
+ * The refusal of a lazy schema whose getter threw while the metadata walk read it.
+ *
+ * @returns The library error; the thrown message is withheld because it can carry a value.
+ */
+export function lazyThrewError(): Error {
+  return libraryError([
+    {
+      path: '',
+      variable: '(schema)',
+      code: ConfigErrorCode.INVALID,
+      message:
+        'a lazy schema threw while it was read; its message is withheld because it can carry the value'
+    }
+  ])
+}
+
 /** The most objects the metadata walk of one leaf may visit; a schema that holds more is refused. */
-const MAX_SCANNED_OBJECTS = 10_000
+const MAX_SCANNED_OBJECTS = 100_000
 
 /**
  * Refuse a leaf schema that holds more objects than any schema a person writes.

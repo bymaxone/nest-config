@@ -615,31 +615,30 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
      * Bounded walk.
      *
      * The walk keeps every object it has looked inside, so the cost of a boot is bounded by what a
-     * schema holds; a definition holding ten thousand and one objects is refused, naming no value.
+     * schema holds; a definition holding a hundred thousand and one objects is refused, naming no value.
      */
-    const crowd = Array.from({ length: 10_001 }, () => ({}))
+    const crowd = Array.from({ length: 100_001 }, () => ({}))
     const heavy = z.string().check(checkHolding({ crowd }))
     const schema = defineEnv({ db: z.object({ pass: heavy }) })
 
     const error = bootError(schema, { DB_PASS: SENTINEL })
 
-    expect(error?.issues[0]?.message).toContain('more than 10000 objects')
+    expect(error?.issues[0]?.message).toContain('more than 100000 objects')
   })
 
   it('refuses a container nested deeper than the depth limit', () => {
     /**
      * Bounded depth.
      *
-     * A definition that nests plain objects past the wrapper depth limit is refused with the same
-     * error a deep wrapper chain gives.
+     * A definition that nests plain objects past the container depth limit is refused.
      */
     let nested: object = {}
-    for (let level = 0; level < 70; level += 1) nested = { nested }
+    for (let level = 0; level < 300; level += 1) nested = { nested }
     const deep = z.string().check(checkHolding({ nested }))
 
     const error = bootError(defineEnv({ db: z.object({ pass: deep }) }), { DB_PASS: SENTINEL })
 
-    expect(error?.issues[0]?.message).toContain('deeper than 64')
+    expect(error?.issues[0]?.message).toContain('deeper than 256')
   })
 
   it('refuses a lazy schema that builds a new node on every call', () => {
@@ -654,7 +653,7 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
 
     const error = bootError(schema, { DB_PASS: '[[]]' })
 
-    expect(error?.issues[0]?.message).toContain('deeper than 64')
+    expect(error?.issues[0]?.message).toContain('deeper than 256')
   })
 
   it.each([

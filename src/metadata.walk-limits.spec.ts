@@ -349,13 +349,15 @@ describe('what the walk reads of a definition', () => {
      * Zod keeps a prefault as an accessor that calls the author's factory; the walk skips the key.
      */
     let calls = 0
-    const leaf = z.string().prefault(() => {
-      calls += 1
-      return 'fallback'
-    })
+    const leaf = z
+      .string()
+      .meta({ secret: true })
+      .prefault(() => {
+        calls += 1
+        return 'fallback'
+      })
 
-    readLeafMetadata(leaf)
-
+    expect(readLeafMetadata(leaf)).toEqual({ secret: true })
     expect(calls).toBe(0)
   })
 
@@ -397,9 +399,12 @@ describe('what the walk reads of a definition', () => {
         return undefined
       }
     }
-    const leaf = z.string().refine(() => true, { params: { held: new Lookalike() } })
+    const leaf = z
+      .string()
+      .meta({ secret: true })
+      .refine(() => true, { params: { held: new Lookalike() } })
 
-    expect(readLeafMetadata(leaf)).toEqual({})
+    expect(readLeafMetadata(leaf)).toEqual({ secret: true })
     expect(calls).toBe(0)
   })
 })

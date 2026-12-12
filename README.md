@@ -1202,14 +1202,15 @@ that cannot be used (see below).
 #### Metadata keys that describe a variable
 
 A leaf may declare `meta({ secret: true })`, `meta({ exposure })` and `meta({ description })`, and a namespace may
-declare `meta({ exposure })`, `meta({ title })`, `meta({ description })` and `meta({ group })`. The keys are read
+declare `meta({ secret: true })`, `meta({ exposure })`, `meta({ title })`, `meta({ description })` and `meta({ group })`. The keys are read
 through wrappers, like `meta({ env })`, and the outermost usable value wins. They do not change validation or the
-configuration; they say how a variable may be described to a person.
+configuration; they say how a variable may be described to a person. `meta({ secret: true })` on a namespace marks
+every leaf of it as a secret.
 
 `secret` must be `true` or absent. `exposure` is `'plain'`, `'url'` or `'masked'` on a leaf, and `'plain'` or
 `'masked'` on a namespace. These two decide what may leave the process, so a value that cannot be used is refused at
 boot as `BYMAX_CONFIG_INVALID` at the leaf or namespace, naming the key and never the value, and so is `secret: true` beside
-`exposure: 'plain'` or `'url'`. `description`, `title` and `group` only label a variable, so an empty or non-string
+`exposure: 'plain'` or `'url'` on a leaf, or beside `exposure: 'plain'` on a namespace. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 
 The sources of `BYMAX_CONFIG_UNKNOWN_KEY` are told apart by the issue's fields. Under `strict`, a source variable that

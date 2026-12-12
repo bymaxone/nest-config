@@ -1,7 +1,7 @@
 /**
  * @fileoverview The metadata a schema author declares to say how a variable may be described:
- * `secret`, `exposure` and `description` on a leaf, `exposure`, `title`, `description` and `group` on
- * a namespace. Reading follows the rule `meta({ env })` is read by: the layers of a leaf are walked
+ * `secret`, `exposure` and `description` on a leaf, `secret`, `exposure`, `title`, `description` and
+ * `group` on a namespace. Reading follows the rule `meta({ env })` is read by: the layers of a leaf are walked
  * outermost first, under the depth limit, and a key is taken only as the schema's own property.
  *
  * Two kinds of key differ in what an unusable value does. `secret` and `exposure` decide what may
@@ -37,6 +37,8 @@ export interface LeafMetadata {
 
 /** What a namespace declares. A key is absent when the namespace declares none that is usable. */
 export interface NamespaceMetadata {
+  /** Every leaf of the namespace is a secret. */
+  readonly secret?: true
   /** The default exposure of the leaves that declare none. */
   readonly exposure?: NamespaceExposure
   /** The label of the group. */
@@ -125,11 +127,13 @@ export function readLeafMetadata(leaf: OverrideNode): LeafMetadata {
 export function readNamespaceMetadata(namespace: NamespaceView): NamespaceMetadata {
   const meta = namespace.meta()
   if (meta === undefined) return {}
+  const secret = readOption(meta, 'secret') === true ? true : undefined
   const exposure = exposureReader(NAMESPACE_EXPOSURES)(meta)
   const title = textOf(meta, 'title')
   const description = textOf(meta, 'description')
   const group = textOf(meta, 'group')
   return {
+    ...(secret === undefined ? {} : { secret }),
     ...(exposure === undefined ? {} : { exposure }),
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description }),
@@ -185,10 +189,33 @@ function contradiction(declared: LeafMetadata): string | undefined {
 }
 
 /**
+ * The message for a namespace whose `secret` or `exposure` cannot be used, or that is a secret and
+ * also declares a plain exposure.
+ *
+ * @param namespace - The namespace as the resolvers read it.
+ * @returns The message of the first problem, or undefined when the namespace is usable.
+ */
+function unusableNamespaceKey(namespace: NamespaceView): string | undefined {
+  const meta = namespace.meta()
+  if (meta === undefined) return undefined
+  const secret = readOption(meta, 'secret')
+  if (secret !== undefined && secret !== true) {
+    return `meta({ secret }) must be true or absent, found ${kindOf(secret)}`
+  }
+  const exposure = readOption(meta, 'exposure')
+  if (exposure !== undefined && !includes(NAMESPACE_EXPOSURES, exposure)) {
+    return `meta({ exposure }) must be 'plain' or 'masked', found ${kindOf(exposure)}`
+  }
+  return secret === true && exposure === 'plain'
+    ? "meta({ secret: true }) cannot be combined with meta({ exposure: 'plain' }); a secret is described as set or not set only"
+    : undefined
+}
+
+/**
  * Find every `secret` and `exposure` a schema declares that cannot be used.
  *
  * Both are checked on every leaf, through every wrapper layer, and on every namespace, and the pair
- * `secret: true` with `exposure: 'plain'` or `'url'` is refused. A value is described by its kind and
+ * `secret: true` with `exposure: 'plain'` is refused on a namespace, with `'plain'` or `'url'` on a leaf. A value is described by its kind and
  * never quoted. A display key is not checked: an unusable one is skipped when read.
  *
  * @param schema - The schema as the resolvers read it.
@@ -204,14 +231,13 @@ export function unusableMetadataIssues(
   )
   const issues: ConfigIssue[] = []
   for (const [namespace, view] of Object.entries(schema.shape)) {
-    const meta = view.meta()
-    const exposure = meta === undefined ? undefined : readOption(meta, 'exposure')
-    if (exposure !== undefined && !includes(NAMESPACE_EXPOSURES, exposure)) {
+    const problem = unusableNamespaceKey(view)
+    if (problem !== undefined) {
       append(issues, {
         path: namespace,
         variable: toScreamingSnake(namespace),
         code: ConfigErrorCode.INVALID,
-        message: `meta({ exposure }) must be 'plain' or 'masked', found ${kindOf(exposure)}`
+        message: problem
       })
     }
     for (const [leafKey, leaf] of Object.entries(view.shape)) {

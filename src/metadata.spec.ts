@@ -137,6 +137,23 @@ describe('readNamespaceMetadata', () => {
     })
   })
 
+  it('reads secret: true as marking every leaf of the namespace', () => {
+    /**
+     * Namespace secret.
+     *
+     * `secret: true` on a namespace is read like the leaf key, so the description surface can treat
+     * every leaf below as secret; any other value is not a usable secret and is not returned.
+     */
+    const schema = defineEnv({
+      server: z.object({ port: z.string() }).meta({ secret: true }),
+      db: z.object({ host: z.string() }).meta({ secret: 'yes' })
+    })
+    const shape = snapshotSchema(schema).shape
+
+    expect(readNamespaceMetadata(shape.server!)).toEqual({ secret: true })
+    expect(readNamespaceMetadata(shape.db!)).toEqual({})
+  })
+
   it('ignores an empty or non-string title, description and group', () => {
     /**
      * Lenient display keys on a namespace.
@@ -263,6 +280,57 @@ describe('unusable metadata at boot', () => {
     expect(issue.code).toBe(ConfigErrorCode.INVALID)
     expect(issue.message).toContain('meta({ exposure })')
     expect(issue.variable).toBe('DB')
+  })
+
+  it.each([
+    ['secret: false', { secret: false }, 'secret'],
+    ['secret: "yes"', { secret: 'yes' }, 'secret'],
+    ['secret: null', { secret: null }, 'secret'],
+    ['secret: 1', { secret: 1 }, 'secret']
+  ])('refuses a namespace with %s, naming the key and never a value', (_label, meta, key) => {
+    /**
+     * Strict key on a namespace.
+     *
+     * A namespace `secret` marks every leaf below, so an unusable value would leave them less protected
+     * than the author meant; it is refused at the namespace, as on a leaf.
+     */
+    const schema = defineEnv({ db: z.object({ host: z.string() }).meta(meta) })
+
+    const issue = issueOf(bootError(schema, { DB_HOST: SENTINEL }), 'db')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.variable).toBe('DB')
+    expect(issue.message).toContain(`meta({ ${key} })`)
+    expect(issue.message).not.toContain(SENTINEL)
+  })
+
+  it('refuses a secret namespace that declares a plain exposure', () => {
+    /**
+     * Contradictory pair on a namespace.
+     *
+     * Every leaf below is a secret, so the namespace cannot also be described in plain.
+     */
+    const schema = defineEnv({
+      db: z.object({ host: z.string() }).meta({ secret: true, exposure: 'plain' })
+    })
+
+    const issue = issueOf(bootError(schema, { DB_HOST: SENTINEL }), 'db')
+
+    expect(issue.code).toBe(ConfigErrorCode.INVALID)
+    expect(issue.message).toContain('secret')
+    expect(issue.message).toContain('exposure')
+  })
+
+  it.each([
+    ['secret: true', { secret: true }],
+    ['secret: true with exposure: masked', { secret: true, exposure: 'masked' }]
+  ])('boots a namespace with %s', (_label, meta) => {
+    /**
+     * Usable namespace secret.
+     */
+    const schema = defineEnv({ db: z.object({ host: z.string() }).meta(meta) })
+
+    expect(bootError(schema, { DB_HOST: 'a' })).toBeUndefined()
   })
 
   it('reports every unusable leaf in one error, beside the source violations', () => {

@@ -12,18 +12,7 @@
  * @layer Utility
  */
 
-import {
-  append,
-  dataValueOf,
-  includes,
-  inheritedMemberOf,
-  mapGet,
-  mapOf,
-  mapSet,
-  setAdd,
-  setHas,
-  setOf
-} from './captured'
+import { append, dataValueOf, includes, inheritedMemberOf, mapGet, mapOf, mapSet } from './captured'
 import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
 import { readOption } from './option-read'
@@ -152,26 +141,36 @@ function isNode(value: unknown): value is OverrideNode {
 /** The own keys of an object, symbols included. */
 const ownKeys = Reflect.ownKeys
 
-/**
- * One attribution of one node in the walk of a leaf: the deepest route that has reached it, the
- * children read the first time it was entered, and whether the walk is inside it right now.
- */
-interface Visit {
-  depth: number
-  active: boolean
-  readonly children: ReadonlyArray<readonly [OverrideNode, boolean]>
-}
+/** What a vertex of the walk is: a node of the leaf's own chain, any other node, or a plain object. */
+type Kind = 'own' | 'held' | 'data' | 'read'
 
 /**
- * What the walk of one leaf has visited: every object it has looked inside, and every node once per
- * attribution. A node reached as part of the leaf and the same node reached as something the leaf
- * merely holds are read separately, so a shared schema is judged the same in either order, and a
- * node reached again by a deeper route is walked again so the depth limits do not depend on order.
+ * The heights below one vertex of the walk, this vertex included, and whether the walk is inside it.
+ * A height is the longest route from the vertex downwards, so it does not depend on the order in which
+ * the routes are found.
+ */
+interface Vertex {
+  /** The most vertices of any kind on a route from here. */
+  all: number
+  /** The most nodes of the leaf's own chain on a route from here; read only along own edges. */
+  own: number
+  active: boolean
+}
+
+/** A vertex reached again while the walk is inside it: a cycle, which adds no height. */
+const NO_HEIGHT: Vertex = { all: 0, own: 0, active: false }
+
+/** An edge of the walk: the vertex it leads to, and what that is. */
+type Edge = readonly [object, Kind]
+
+/**
+ * What the walk of one leaf has visited. Each object is one vertex per kind, so a node reached as part
+ * of the leaf and the same node reached as something the leaf merely holds are read separately, and
+ * every vertex is read once however many routes reach it.
  */
 interface Scan {
-  readonly seen: Set<object>
-  readonly ownNodes: Map<object, Visit>
-  readonly heldNodes: Map<object, Visit>
+  readonly tables: Record<Kind, Map<object, Vertex>>
+  readonly chain: MetadataChain
   count: number
 }
 
@@ -186,47 +185,12 @@ function nodesIn(held: unknown): OverrideNode[] {
 }
 
 /**
- * Collect every schema node held anywhere inside a value, however deep: in lists, in plain objects such
- * as an object schema's shape, under symbol keys, and inside a check's own definition. A node is not
- * entered here; the walk of the leaf visits it as a node of its own.
- *
- * @param value - Anything a definition holds.
- * @param scan - What this leaf's walk has visited.
- * @param depth - How many objects deep this value sits.
- * @param found - The nodes found so far, added to.
- * @param through - Whether this value's own properties are read as the host reads them, accessors
- * included; otherwise only data properties are read, so no accessor of a schema runs.
- * @throws {BymaxConfigValidationError} When the value nests deeper or holds more than the limits allow.
- */
-function schemasHeld(
-  value: unknown,
-  scan: Scan,
-  depth: number,
-  found: OverrideNode[],
-  through = false
-): void {
-  if (typeof value !== 'object' || value === null) return
-  if (isNode(value)) {
-    append(found, value)
-    return
-  }
-  if (setHas(scan.seen, value)) return
-  setAdd(scan.seen, value)
-  countObject(scan)
-  assertContainerDepth(depth)
-  for (const key of ownKeys(value)) {
-    const held = through ? readOption(value, key) : dataValueOf(value, key)
-    schemasHeld(held, scan, depth + 1, found)
-  }
-}
-
-/**
- * Count one more object against the limit of a leaf's walk.
+ * Count one more vertex against the limit of a leaf's walk.
  *
  * @param scan - What this leaf's walk has visited.
- * @throws {BymaxConfigValidationError} When the walk has visited more objects than the limit allows.
+ * @throws {BymaxConfigValidationError} When the walk has visited more vertices than the limit allows.
  */
-function countObject(scan: Scan): void {
+function countVertex(scan: Scan): void {
   scan.count += 1
   assertScanBudget(scan.count)
 }
@@ -268,35 +232,61 @@ function lazyInner(node: OverrideNode): unknown {
 }
 
 /**
- * The nodes under a node, with whether each still belongs to the leaf.
+ * What a value held by a definition or by a plain object leads to.
  *
- * A wrapper's inner schema, and both sides of a pipe, belong to the leaf. Every other schema the node
- * holds, under any key of its definition, does not.
+ * @param held - The value.
+ * @param through - Whether it is the first plain object of a key read as the host reads it.
+ * @returns The edge to it, or nothing when it is neither a schema node nor an object.
+ */
+function edgeTo(held: unknown, through: boolean): Edge[] {
+  if (typeof held !== 'object' || held === null) return []
+  if (isNode(held)) return [[held, 'held']]
+  return [[held, through ? 'read' : 'data']]
+}
+
+/**
+ * The edges out of a node: the schema it wraps, then everything else its definition holds.
+ *
+ * A wrapper's inner schema, and both sides of a pipe, belong to the leaf when the node does. Every
+ * other schema the node holds, under any key of its definition, does not.
  *
  * @param node - The node.
- * @param belongs - Whether the node itself belongs to the leaf.
- * @param scan - What this leaf's walk has visited.
- * @returns The child nodes in walk order.
+ * @param own - Whether the node belongs to the leaf.
+ * @returns The edges in walk order.
  */
-function childrenOf(
-  node: OverrideNode,
-  belongs: boolean,
-  scan: Scan
-): ReadonlyArray<readonly [OverrideNode, boolean]> {
+function nodeEdges(node: OverrideNode, own: boolean): Edge[] {
   const def = node._zod.def
-  const children: Array<readonly [OverrideNode, boolean]> = []
+  const edges: Edge[] = []
   for (const side of WRAPPED_SIDES) {
-    for (const child of nodesIn(readOption(def, side))) append(children, [child, belongs])
+    for (const child of nodesIn(readOption(def, side))) append(edges, [child, own ? 'own' : 'held'])
   }
-  const held: OverrideNode[] = []
   for (const key of ownKeys(def)) {
     if (includes(WRAPPED_SIDES as readonly PropertyKey[], key) || includes(VALUE_KEYS, key))
       continue
-    schemasHeld(readOption(def, key), scan, 1, held, includes(READ_THROUGH, key))
+    for (const edge of edgeTo(readOption(def, key), includes(READ_THROUGH, key)))
+      append(edges, edge)
   }
-  if (readOption(def, 'type') === 'lazy') schemasHeld(lazyInner(node), scan, 1, held)
-  for (const child of held) append(children, [child, false])
-  return children
+  if (readOption(def, 'type') === 'lazy') {
+    for (const edge of edgeTo(lazyInner(node), false)) append(edges, edge)
+  }
+  return edges
+}
+
+/**
+ * The edges out of a plain object: every value it holds, under any key, symbols included. Only data
+ * properties are read, so no accessor of a schema runs, unless the object is read through.
+ *
+ * @param value - The object.
+ * @param through - Whether its own properties are read as the host reads them, accessors included.
+ * @returns The edges in key order.
+ */
+function containerEdges(value: object, through: boolean): Edge[] {
+  const edges: Edge[] = []
+  for (const key of ownKeys(value)) {
+    const held = through ? readOption(value, key) : dataValueOf(value, key)
+    for (const edge of edgeTo(held, false)) append(edges, edge)
+  }
+  return edges
 }
 
 /**
@@ -310,63 +300,77 @@ function childrenOf(
 function metadataChain(leaf: OverrideNode): MetadataChain {
   const chain: MetadataChain = { layers: [], scattered: [] }
   const scan: Scan = {
-    seen: setOf<object>([]),
-    ownNodes: mapOf<object, Visit>([]),
-    heldNodes: mapOf<object, Visit>([]),
+    tables: {
+      own: mapOf<object, Vertex>([]),
+      held: mapOf<object, Vertex>([]),
+      data: mapOf<object, Vertex>([]),
+      read: mapOf<object, Vertex>([])
+    },
+    chain,
     count: 0
   }
-  const visit = (node: OverrideNode, belongs: boolean, wrapped: number, depth: number): void => {
-    const entered = enter(scan, chain, [node, belongs], wrapped, depth)
-    if (entered === undefined) return
-    for (const [child, childBelongs] of entered.children) {
-      visit(child, childBelongs, childBelongs ? wrapped + 1 : wrapped, depth + 1)
-    }
-    entered.active = false
-  }
-  visit(leaf, true, 1, 1)
+  walk(scan, [leaf, 'own'], 1)
   return chain
 }
 
 /**
- * Decide whether the walk goes into a node, and mark it as being inside.
+ * Walk one vertex and everything below it, once, and return how high it stands.
  *
- * A node is entered the first time it is reached in a given attribution, and again only when a route
- * reaches it deeper than any before, so a depth limit refuses the deepest route whichever is met first.
- * The wrapper count needs no record of its own: along the leaf's own chain it equals the depth, and a
- * held node inherits the count of the chain above it, which is checked there. A node the walk is
- * already inside is never entered, which is what ends a cycle.
+ * Each vertex is entered the first time any route reaches it and its height is kept, so the verdict
+ * on the depth limits and on the budget is the same whichever route is met first: it refuses a schema
+ * whose longest route exceeds a limit and one whose distinct vertices exceed the budget. A vertex the
+ * walk is already inside is a cycle and adds nothing.
  *
  * @param scan - What this leaf's walk has visited.
- * @param chain - The result so far.
- * @param at - The node and whether it belongs to the leaf.
- * @param wrapped - How many nodes of the leaf's own chain lead here, this one included.
- * @param depth - How many nodes of any kind lead here, this one included.
- * @returns The record of the node when the walk goes into it, otherwise undefined.
+ * @param at - The vertex and what it is.
+ * @param depth - How many vertices lead here on the route being walked, this one included.
+ * @returns The heights below the vertex.
  * @throws {BymaxConfigValidationError} When the schema nests deeper or holds more than the limits allow.
  */
-function enter(
-  scan: Scan,
-  chain: MetadataChain,
-  at: readonly [OverrideNode, boolean],
-  wrapped: number,
-  depth: number
-): Visit | undefined {
-  const [node, belongs] = at
-  const visits = belongs ? scan.ownNodes : scan.heldNodes
-  const known = mapGet(visits, node)
-  if (known !== undefined && (known.active || depth <= known.depth)) return undefined
-  countObject(scan)
-  assertWrapperDepth(wrapped)
+function walk(scan: Scan, at: Edge, depth: number): Vertex {
+  const [value, kind] = at
+  const table = scan.tables[kind]
+  const known = mapGet(table, value)
+  if (known !== undefined) return known.active ? NO_HEIGHT : known
+  countVertex(scan)
   assertContainerDepth(depth)
-  if (known !== undefined) {
-    known.depth = depth
-    known.active = true
-    return known
+  const vertex: Vertex = { all: 1, own: 1, active: true }
+  mapSet(table, value, vertex)
+  const edges = isContainer(kind)
+    ? containerEdges(value, kind === 'read')
+    : nodeEdgesNoted(scan, value as OverrideNode, kind === 'own')
+  for (const edge of edges) {
+    const below = walk(scan, edge, depth + 1)
+    if (below.all + 1 > vertex.all) vertex.all = below.all + 1
+    if (edge[1] === 'own' && below.own + 1 > vertex.own) vertex.own = below.own + 1
   }
-  noteNode(node, belongs, chain)
-  const created: Visit = { depth, active: true, children: childrenOf(node, belongs, scan) }
-  mapSet(visits, node, created)
-  return created
+  assertWrapperDepth(vertex.own)
+  assertContainerDepth(vertex.all)
+  vertex.active = false
+  return vertex
+}
+
+/**
+ * Whether a vertex kind is a plain object rather than a schema node.
+ *
+ * @param kind - The kind.
+ * @returns True for a plain object.
+ */
+function isContainer(kind: Kind): boolean {
+  return kind === 'data' || kind === 'read'
+}
+
+/**
+ * Record what a node declares and list the edges out of it.
+ *
+ * @param scan - What this leaf's walk has visited.
+ * @param node - The node.
+ * @param own - Whether the node belongs to the leaf.
+ * @returns The edges out of the node.
+ */
+function nodeEdgesNoted(scan: Scan, node: OverrideNode, own: boolean): Edge[] {
+  noteNode(node, own, scan.chain)
+  return nodeEdges(node, own)
 }
 
 /**

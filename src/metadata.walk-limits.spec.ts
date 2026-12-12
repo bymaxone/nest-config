@@ -173,7 +173,7 @@ describe('a schema shared along many routes of equal depth', () => {
     expect(readLeafMetadata(level)).toEqual({})
   })
 
-  it('is walked once per new depth when routes of every depth reach it', () => {
+  it('walks each vertex once when routes of every depth reach it', () => {
     /**
      * Cost of recording the deepest route.
      *
@@ -186,16 +186,106 @@ describe('a schema shared along many routes of equal depth', () => {
     expect(readLeafMetadata(level)).toEqual({})
   })
 
-  it('walks a node again when a deeper route reaches it inside a cycle', () => {
+  it('ends a cycle that a short route and a longer one both reach', () => {
     /**
-     * A cycle met through a revisit.
+     * A cycle met from two routes.
      *
-     * The self-returning schema is reached shallow, then three containers deeper; the revisit marks it as
-     * being walked, so the cycle ends instead of running to the container limit.
+     * The self-returning schema is reached directly and again three containers deeper; the walk is inside
+     * it both times, so the cycle ends instead of running to the container limit.
      */
     const loop: z.ZodType = z.lazy(() => loop)
 
     expect(readLeafMetadata(z.union([loop, arraysOver(loop, 3)]))).toEqual({})
+  })
+})
+
+describe('a plain object or node shared by routes of different depth', () => {
+  /** A value nested `layers` plain arrays deep, with a secret leaf at the bottom. */
+  function nestedArrays(layers: number): unknown[] {
+    let held: unknown[] = [z.string().meta({ secret: true })]
+    for (let index = 0; index < layers; index += 1) held = [held]
+    return held
+  }
+
+  it.each([
+    ['the own route first', (a: z.ZodType, b: z.ZodType) => z.pipe(a, b)],
+    ['the held route first', (a: z.ZodType, b: z.ZodType) => z.pipe(b, a)]
+  ])('refuses a shape whose longest route is over the limit, %s', (_name, join) => {
+    /**
+     * Order independence through the plain objects of a shared shape.
+     *
+     * The shared object schema is the leaf's own chain on one side and only held on the other; its
+     * shape holds a chain of 241 nodes, so the longest route is over 256 whichever side is met first.
+     */
+    const shared = z.object({ inner: arraysOver(z.string(), 240) })
+    const own = optionalOver(shared, 30)
+    const held = z.object({ shared })
+
+    expect(() => readLeafMetadata(join(own, held))).toThrow('containers deeper than 256')
+  })
+
+  it.each([
+    ['the shallow holder first', (x: z.ZodType, y: z.ZodType) => z.object({ x, y })],
+    ['the deep holder first', (x: z.ZodType, y: z.ZodType) => z.object({ y, x })]
+  ])('refuses a plain object shared by two nodes at different depths, %s', (_name, make) => {
+    /**
+     * Order independence of a plain object held by two nodes.
+     *
+     * One node holds 201 nested arrays; the other holds the same arrays under 100 more. The longest
+     * route is over 256 whichever node the walk takes first, because the height of the shared arrays
+     * is read once and added to each holder.
+     */
+    const shared = nestedArrays(200)
+    let deeper: unknown = shared
+    for (let index = 0; index < 100; index += 1) deeper = [deeper]
+    const shallowHolder = z.string()
+    Reflect.set(shallowHolder._zod.def, 'extra', shared)
+    const deepHolder = z.string()
+    Reflect.set(deepHolder._zod.def, 'extra', deeper)
+
+    expect(() => readLeafMetadata(make(shallowHolder, deepHolder))).toThrow(
+      'containers deeper than 256'
+    )
+  })
+
+  it.each([
+    ['the shortest route first', (index: number) => index],
+    ['the longest route first', (index: number) => 199 - index]
+  ])('reads a node held by two hundred routes of different length, %s', (_name, order) => {
+    /**
+     * Order independence of the budget.
+     *
+     * A thousand-field object is reached by routes of every length from 0 to 199. The budget counts the
+     * object once, not once per route, so the schema is read whichever route is met first.
+     */
+    const fields: Record<string, z.ZodType> = {}
+    for (let index = 0; index < 1000; index += 1) fields[`k${index}`] = z.string()
+    const shared = z.object(fields)
+    const routes: Record<string, z.ZodType> = {}
+    for (let index = 0; index < 200; index += 1) {
+      routes[`r${order(index)}`] = arraysOver(shared, order(index))
+    }
+
+    expect(readLeafMetadata(z.object(routes))).toEqual({})
+  })
+})
+
+describe('a cycle at the container limit', () => {
+  const loop: z.ZodType = z.lazy(() => loop)
+
+  it('adds no height when it returns to a node the walk is inside', () => {
+    /**
+     * A back edge adds nothing.
+     *
+     * Two hundred and fifty-five arrays over a self-returning schema are 256 vertices on the longest
+     * route; counting the return to the schema as one more would refuse them.
+     */
+    expect(readLeafMetadata(arraysOver(loop, 255))).toEqual({})
+  })
+
+  it('still refuses one more container over it', () => {
+    /** The same chain with one more array is 257 vertices, and is refused. */
+    expect(() => readLeafMetadata(arraysOver(loop, 256))).toThrow('containers deeper than 256')
   })
 })
 

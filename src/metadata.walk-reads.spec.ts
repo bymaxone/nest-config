@@ -3,7 +3,7 @@
  *
  * Layer: unit.
  * Goal: prove that the walk runs no default factory and no getter of a hand-written check that is not
- * a schema, does not search a default or prefault value, takes an enum's entries as one object, and
+ * a schema, does not search a default or prefault value, boots an enum of twelve thousand entries, and
  * counts schema nodes against its limit.
  * Mocks: none.
  */
@@ -59,10 +59,10 @@ describe('what the leaf walk does not read', () => {
     /**
      * Values are not structure.
      *
-     * A default or a prefault is a value, never a schema, so twelve thousand objects inside one
-     * do not count against the walk.
+     * A default or a prefault is a value, never a schema, so a hundred thousand and one objects
+     * inside one do not count against the walk.
      */
-    const rows = Array.from({ length: 12_000 }, () => ({ a: 'x' }))
+    const rows = Array.from({ length: 100_001 }, () => ({ a: 'x' }))
     const schema = defineEnv({
       db: z.object({
         rows: z.array(z.object({ a: z.string() })).default(rows),
@@ -99,7 +99,7 @@ describe('what the leaf walk does not read', () => {
     /**
      * Entries are primitives.
      *
-     * The entries of an enum are one object of text values, so the walk counts one object.
+     * The entries of an enum are text values.
      */
     const entries = Object.fromEntries(Array.from({ length: 12_000 }, (_, i) => [`v${i}`, `v${i}`]))
     const schema = defineEnv({ db: z.object({ mode: z.enum(entries) }) })

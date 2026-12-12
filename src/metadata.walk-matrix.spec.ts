@@ -1,10 +1,10 @@
 /**
- * Unit tests for the metadata walk over every Zod constructor and object method that holds a schema.
+ * Unit tests for the metadata walk over Zod constructors and object methods that hold a schema.
  *
  * Layer: unit.
- * Goal: prove that, for each slot a schema can sit in, a secret is either honoured on the leaf or
- * refused with the path and key, that the same schema without metadata is walked without running any
- * author code, and that large legitimate schemas still boot.
+ * Goal: prove that, for each listed slot, a secret is either honoured on the leaf or
+ * refused with the path and key, that the same schema without metadata is walked without running its
+ * refinement or default factory, and that large legitimate schemas still boot.
  * Mocks: none.
  */
 
@@ -95,7 +95,7 @@ const SCATTERED: ReadonlyArray<readonly [string, Slot]> = [
   ['catchall then optional', (inner) => z.object({}).catchall(inner).optional()]
 ]
 
-describe('a secret in every slot a schema can hold another schema', () => {
+describe('a secret in each listed schema slot', () => {
   it.each(WRAPPED)('honours a secret held by the %s wrapper on the leaf', (_label, slot) => {
     /**
      * Wrapped sides.
@@ -134,13 +134,13 @@ describe('a secret in every slot a schema can hold another schema', () => {
   )
 
   it.each([...WRAPPED, ...SCATTERED])(
-    'walks a %s without running any author code',
+    'walks a %s without running the refinement or the default factory',
     (_label, slot) => {
       /**
-       * No user code.
+       * Counted callbacks.
        *
-       * The walk of a schema that carries a default factory, a refinement and a parameter accessor
-       * runs none of them; building the schema is not counted.
+       * The walk of a schema that carries a default factory and a refinement runs neither; building
+       * the schema, and the lazy row's own callback, are not counted.
        */
       let calls = 0
       const inner = z.string().refine(
@@ -168,7 +168,7 @@ describe('a secret in every slot a schema can hold another schema', () => {
   )
 })
 
-describe("what the walk reads of a schema that is not Zod's own", () => {
+describe('what the walk reads of author-supplied code', () => {
   it('does not invoke an accessor named meta or _zod on a value a check holds', () => {
     /**
      * Data properties only.
@@ -197,7 +197,7 @@ describe("what the walk reads of a schema that is not Zod's own", () => {
 
   it('turns a lazy schema whose getter throws into a refusal that names the path', () => {
     /**
-     * Lazy getters run once.
+     * A throwing lazy getter.
      *
      * A lazy schema is built when the walk reads it; a throw is a boot issue at the leaf with the
      * message withheld, never a raw error.

@@ -2,8 +2,8 @@
  * Unit tests for the limits the metadata walk enforces and the refusals it reports them with.
  *
  * Layer: unit.
- * Goal: prove that each limit passes at its value and refuses one past it, and that every refusal
- * carries the empty path, the `(schema)` variable, the invalid code and a message that names the limit.
+ * Goal: prove that each limit passes at its value and refuses one past it, and that every limit
+ * refusal carries the empty path, the `(schema)` variable, the invalid code and a message that names the limit.
  * Mocks: none.
  */
 
@@ -65,7 +65,7 @@ describe.each([
 })
 
 describe('the refusal of a lazy schema that threw', () => {
-  it('holds the empty path, the schema variable and a message that withholds the thrown one', () => {
+  it('holds the empty path, the schema variable and a message that says a lazy schema threw', () => {
     /**
      * Withheld message.
      *

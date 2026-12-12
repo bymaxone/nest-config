@@ -217,7 +217,7 @@ function noteNode(node: OverrideNode, belongs: boolean, chain: MetadataChain): v
 }
 
 /**
- * The schema a lazy node builds, read once.
+ * The schema a lazy node builds.
  *
  * @param node - The lazy node.
  * @returns What its getter returned.

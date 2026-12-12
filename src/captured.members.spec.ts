@@ -2,7 +2,7 @@
  * Unit tests for the member lookup that runs no getter and for the read-only set.
  *
  * Layer: unit.
- * Goal: prove that a member is found on any prototype below `Object.prototype` and never on it, and
+ * Goal: prove that a member is found on a prototype below `Object.prototype` and never on it, and
  * that a locked set refuses `add`, `delete` and `clear` with its own message and keeps its items.
  * Mocks: none.
  */

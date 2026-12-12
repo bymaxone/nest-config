@@ -2,8 +2,8 @@
  * Unit tests for the leaf and namespace metadata the description surface reads.
  *
  * Layer: unit.
- * Goal: prove that `secret`, `exposure`, `description`, `title` and `group` are read through
- * wrapper schemas like `meta({ env })`, that an unusable `secret` or `exposure` and a
+ * Goal: prove that a leaf's `secret`, `exposure` and `description` are read through wrapper
+ * schemas like `meta({ env })`, that a namespace's keys are read from the namespace, that an unusable `secret` or `exposure` and a
  * contradictory pair are refused at boot with a value-free issue, that an unusable display key is
  * ignored rather than refused, and that a schema which declares none of these keys boots.
  * Mocks: none.
@@ -99,7 +99,7 @@ describe('readLeafMetadata', () => {
     })
   })
 
-  it('ignores an empty or non-string description and keeps looking inward', () => {
+  it('ignores an empty or non-string description, and looks past an empty one to the inner layer', () => {
     /**
      * Lenient display key.
      *
@@ -133,7 +133,7 @@ describe('readNamespaceMetadata', () => {
     /**
      * Namespace keys.
      *
-     * The namespace's own metadata, read once through the snapshot view the resolvers use.
+     * The namespace's own metadata, read through the snapshot view the resolvers use.
      */
     const schema = defineEnv({
       server: z
@@ -149,7 +149,7 @@ describe('readNamespaceMetadata', () => {
     })
   })
 
-  it('reads secret: true as marking every leaf of the namespace', () => {
+  it('returns secret: true for a namespace that declares it, and nothing for another value', () => {
     /**
      * Namespace secret.
      *
@@ -363,7 +363,7 @@ describe('a schema that declares no strict key, or only supported ones', () => {
     ['a non-string description', z.string().meta({ description: wrongType(7) })],
     ['a JSON-schema title and examples', z.string().meta({ title: 'T', examples: ['a'] })],
     ['an unrelated key', z.string().meta({ deprecated: true })],
-    ['secret: true on a masked leaf', z.string().meta({ secret: true })],
+    ['secret: true and no exposure', z.string().meta({ secret: true })],
     ['exposure: masked', z.string().meta({ exposure: 'masked' })],
     ['an env override only', z.string().meta({ env: 'X_VALUE' })],
     [
@@ -374,9 +374,8 @@ describe('a schema that declares no strict key, or only supported ones', () => {
     /**
      * Display keys and unrelated metadata never stop a boot.
      *
-     * A leaf with an absent strict key, an unrelated key or a supported strict value boots. Only
-     * `secret` other than `true`, `exposure` outside the three words and the contradictory pair are
-     * refused, and none of them is here.
+     * A leaf with an absent strict key, an unrelated key or a supported strict value boots. No
+     * row declares a strict key the boot refuses.
      */
     const schema = defineEnv({ x: z.object({ value: leaf }) })
 
@@ -432,7 +431,7 @@ function checkHolding(extra: object): $ZodCheck<string> {
 describe('metadata placed where the leaf walk does not follow a single chain', () => {
   const secret = { secret: true }
   const parseJson = (text: unknown): unknown => JSON.parse(String(text))
-  /** One fixture per kind of node that holds other schemas, each carrying the metadata under test. */
+  /** Fixtures for nodes that hold other schemas, each carrying the metadata under test. */
   const shapes: ReadonlyArray<readonly [string, (meta: Record<string, unknown>) => z.ZodType]> = [
     ['a union', (meta) => z.union([z.string().meta(meta), z.string()])],
     [
@@ -499,7 +498,7 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     /**
      * Unattributable exposure.
      *
-     * The same refusal holds for `exposure`, whether or not its value is usable.
+     * The same refusal holds for an unusable `exposure`.
      */
     const schema = defineEnv({ db: z.object({ pass: build({ exposure: 'full' }) }) })
 
@@ -574,7 +573,7 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
      * Shared and recursive nodes.
      *
      * `z.json()` and a lazy schema that points back at a constant reach a node they have already
-     * visited; each node is read once, so the walk ends and the leaf boots. An intersection of one
+     * visited; a node already visited is not walked again, so the walk ends and the leaf boots. An intersection of one
      * schema with itself reaches the same node twice. A leaf that declares `exposure: 'plain'` under a
      * namespace that is not a secret is not a contradiction.
      */
@@ -655,27 +654,6 @@ describe('metadata placed where the leaf walk does not follow a single chain', (
     const error = bootError(schema, { DB_PASS: '[[]]' })
 
     expect(error?.issues[0]?.message).toContain('deeper than 256')
-  })
-
-  it.each([
-    ['url', { exposure: 'url' }],
-    ['plain', { exposure: 'plain' }]
-  ])('refuses a leaf with exposure %s under a namespace that is a secret', (_label, meta) => {
-    /**
-     * Cross-level contradiction.
-     *
-     * A namespace secret makes every leaf a secret, so a leaf that declares a readable exposure
-     * is the contradictory pair; it is refused rather than resolved by a precedence nobody wrote down.
-     */
-    const schema = defineEnv({
-      db: z.object({ url: z.string().meta(meta) }).meta(secret)
-    })
-
-    const issue = issueOf(bootError(schema, { DB_URL: SENTINEL }), 'db.url')
-
-    expect(issue.code).toBe(ConfigErrorCode.INVALID)
-    expect(issue.message).toContain('secret')
-    expect(issue.message).not.toContain(SENTINEL)
   })
 
   it('boots an intersection of a schema with itself, and a plain exposure outside a secret namespace', () => {

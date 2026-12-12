@@ -235,7 +235,7 @@ describe('the provenance provider', () => {
 })
 
 describe('public surface', () => {
-  it('exports the token from the root entry and only the token', () => {
+  it('exports the token from the root entry, and not the provenanceOf lookup', () => {
     /**
      * New public names.
      *

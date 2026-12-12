@@ -5,7 +5,8 @@
  * Layer: unit.
  * Goal: prove that a chain of exactly the limit is read and one more is refused, that a cycle ends,
  * that `_zod.innerType` is read on a lazy node only, that a prefault is never read, that a shape getter is read,
- * that a lookalike of a node is not one, and that each refusal names the kind of the value it found.
+ * that a lookalike of a node is not one, and that each refusal of a wrong-typed key names the kind of
+ * the value it found.
  * Mocks: none.
  */
 
@@ -191,7 +192,8 @@ describe('a schema shared along many routes of equal depth', () => {
      * A cycle met from two routes.
      *
      * The self-returning schema is reached directly and again three containers deeper; the walk is inside
-     * it both times, so the cycle ends instead of running to the container limit.
+     * it when it returns to itself, and has left it when the array route arrives, so neither arrival
+     * walks it again.
      */
     const loop: z.ZodType = z.lazy(() => loop)
 

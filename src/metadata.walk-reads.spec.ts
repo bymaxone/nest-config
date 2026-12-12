@@ -2,9 +2,9 @@
  * Unit tests for what the metadata walk of a leaf does not read.
  *
  * Layer: unit.
- * Goal: prove that the walk runs no default factory and no accessor of a check's definition, does not
- * search a default or prefault value, takes an enum's entries as one object, and counts schema nodes
- * against its limit.
+ * Goal: prove that the walk runs no default factory and no getter of a hand-written check that is not
+ * a schema, does not search a default or prefault value, takes an enum's entries as one object, and
+ * counts schema nodes against its limit.
  * Mocks: none.
  */
 
@@ -36,7 +36,7 @@ function checkDefinedBy(def: { readonly check: 'custom' }): $ZodCheck<string> {
 describe('what the leaf walk does not read', () => {
   it('runs no default factory and boots a default that throws', () => {
     /**
-     * Accessors stay unread.
+     * The factory stays unrun.
      *
      * Zod keeps a default as an accessor that calls the author's factory; the walk skips that key, so
      * a counting factory is never called and a throwing one does not break the boot.
@@ -73,12 +73,12 @@ describe('what the leaf walk does not read', () => {
     expect(bootError(schema, {})).toBeUndefined()
   })
 
-  it('never invokes an accessor of a check definition', () => {
+  it('never invokes a getter of a hand-written check that is not a schema', () => {
     /**
-     * Data properties only.
+     * A check without `meta`.
      *
-     * A getter on a check's definition would throw if read; the walk takes the data properties
-     * and passes it by, and the leaf boots.
+     * The walk takes a hand-written check without `meta` for plain data, so the getter on its
+     * definition, which throws when read, is passed by and the leaf boots.
      */
     let reads = 0
     const def = { check: 'custom' } as const

@@ -4,7 +4,7 @@
  *
  * Layer: unit.
  * Goal: prove that a chain of exactly the limit is read and one more is refused, that a cycle ends,
- * that only a lazy node's getter is run, that a prefault is never read, that a shape getter is read,
+ * that `_zod.innerType` is read on a lazy node only, that a prefault is never read, that a shape getter is read,
  * that a lookalike of a node is not one, and that each refusal names the kind of the value it found.
  * Mocks: none.
  */
@@ -141,7 +141,7 @@ describe('a schema reached by a shallow route and a deep one', () => {
      * Order independence of the wrapper limit.
      *
      * The same seventy layers are met through either side of a pipe; the limit refuses them whichever
-     * side the walk takes first, because a node reached again by a deeper route is walked again.
+     * side the walk takes first, because each node's height is kept and counted on every route to it.
      */
     expect(() => readLeafMetadata(make())).toThrow('wrappers deeper than 64')
   })
@@ -162,7 +162,7 @@ describe('a schema reached by a shallow route and a deep one', () => {
 describe('a schema shared along many routes of equal depth', () => {
   it('is walked once, not once per route', () => {
     /**
-     * Cost of the revisit rule.
+     * Cost of a shared node.
      *
      * Twenty-five levels of a union that lists the next level twice have two to the power of
      * twenty-five routes of one depth; walking each would exceed the scan budget and refuse the leaf.
@@ -175,10 +175,10 @@ describe('a schema shared along many routes of equal depth', () => {
 
   it('walks each vertex once when routes of every depth reach it', () => {
     /**
-     * Cost of recording the deepest route.
+     * Cost of routes of many depths.
      *
      * Each level lists the next one bare and inside an array, so routes of every depth reach the
-     * bottom; remembering the deepest keeps the walks to one per depth instead of one per route.
+     * bottom; each level is entered once and its height reused, so routes are never walked one by one.
      */
     let level: z.ZodType = z.string()
     for (let index = 0; index < 20; index += 1) level = z.union([level, z.array(level)])
@@ -325,11 +325,11 @@ describe('a cyclic schema, where the container limit is approximate', () => {
 })
 
 describe('what the walk reads of a definition', () => {
-  it('runs a getter only on a lazy node', () => {
+  it('does not read `_zod.innerType` of a node that is not lazy', () => {
     /**
      * Lazy only.
      *
-     * A wrapper whose `innerType` is an accessor that throws is not lazy, so its accessor is never run.
+     * A wrapper whose `_zod.innerType` is an accessor that throws is not lazy, so it is never run.
      */
     const wrapper = z.string().optional()
     Object.defineProperty(wrapper._zod, 'innerType', {

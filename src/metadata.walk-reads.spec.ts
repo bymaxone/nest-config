@@ -2,8 +2,9 @@
  * Unit tests for what the metadata walk of a leaf does not read.
  *
  * Layer: unit.
- * Goal: prove that the walk never runs an accessor or a default factory, does not search a default
- * or prefault value, takes an enum's entries as one object, and counts schema nodes against its limit.
+ * Goal: prove that the walk runs no default factory and no accessor of a check's definition, does not
+ * search a default or prefault value, takes an enum's entries as one object, and counts schema nodes
+ * against its limit.
  * Mocks: none.
  */
 
@@ -37,8 +38,8 @@ describe('what the leaf walk does not read', () => {
     /**
      * Accessors stay unread.
      *
-     * Zod keeps a default as an accessor that calls the author's factory; the walk reads only data
-     * properties, so a counting factory is never called and a throwing one does not break the boot.
+     * Zod keeps a default as an accessor that calls the author's factory; the walk skips that key, so
+     * a counting factory is never called and a throwing one does not break the boot.
      */
     let calls = 0
     const counting = z.string().default(() => {
@@ -72,7 +73,7 @@ describe('what the leaf walk does not read', () => {
     expect(bootError(schema, {})).toBeUndefined()
   })
 
-  it('never invokes an accessor a definition holds', () => {
+  it('never invokes an accessor of a check definition', () => {
     /**
      * Data properties only.
      *

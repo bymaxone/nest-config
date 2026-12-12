@@ -274,7 +274,7 @@ function nodeEdges(node: OverrideNode, own: boolean): Edge[] {
 
 /**
  * The edges out of a plain object: every value it holds, under any key, symbols included. Only data
- * properties are read, so no accessor of a schema runs, unless the object is read through.
+ * properties are read, so none of the object's accessors runs, unless the object is read through.
  *
  * @param value - The object.
  * @param through - Whether its own properties are read as the host reads them, accessors included.
@@ -316,10 +316,11 @@ function metadataChain(leaf: OverrideNode): MetadataChain {
 /**
  * Walk one vertex and everything below it, once, and return how high it stands.
  *
- * Each vertex is entered the first time any route reaches it and its height is kept, so the verdict
- * on the depth limits and on the budget is the same whichever route is met first: it refuses a schema
- * whose longest route exceeds a limit and one whose distinct vertices exceed the budget. A vertex the
- * walk is already inside is a cycle and adds nothing.
+ * Each vertex is entered the first time any route reaches it and its height is kept. A vertex the walk
+ * is already inside closes a cycle and adds nothing. Without a cycle, the verdict on the depth limits
+ * is the same whichever route is met first: a schema whose longest route exceeds a limit is refused.
+ * With one, the depth limits are approximate and the verdict can differ with the order the keys are
+ * met. The budget counts distinct vertices, whatever the order.
  *
  * @param scan - What this leaf's walk has visited.
  * @param at - The vertex and what it is.

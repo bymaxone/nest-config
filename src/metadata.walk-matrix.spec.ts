@@ -270,9 +270,9 @@ describe('schemas that are large but legitimate', () => {
       db: z.object({ blob: z.preprocess((text) => JSON.parse(String(text)), z.object(shape)) })
     })
 
-    expect(bootError(schema, { DB_BLOB: '{}' })?.issues.map((issue) => issue.message)).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('more than')])
-    )
+    const blob = JSON.stringify(Object.fromEntries(Object.keys(shape).map((name) => [name, 'x'])))
+
+    expect(bootError(schema, { DB_BLOB: blob })).toBeUndefined()
   })
 
   it('boots containers nested seventy deep inside a check definition', () => {

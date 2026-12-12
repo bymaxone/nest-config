@@ -13,7 +13,7 @@ import { Test } from '@nestjs/testing'
 import { z } from 'zod'
 
 import { BymaxConfigModule } from './config.module'
-import { bymaxConfigProvenanceProvider, createValidatedConfig } from './config.providers'
+import { createValidatedConfig } from './config.providers'
 import { BYMAX_CONFIG, BYMAX_CONFIG_PROVENANCE } from './config.tokens'
 import type { ConfigProvenance } from './config.tokens'
 import { defineEnv } from './define-env'
@@ -209,19 +209,28 @@ describe('provenance outside the module', () => {
 })
 
 describe('the provenance provider', () => {
-  it('refuses a configuration this module did not validate', () => {
+  it('boots when BYMAX_CONFIG is replaced, handing out an empty record', async () => {
     /**
-     * Guard.
+     * Substituted configuration.
      *
-     * A graph that replaced `BYMAX_CONFIG` with its own object has no record to inject, and the provider
-     * says so instead of handing out an empty one.
+     * `overrideProvider(BYMAX_CONFIG)` is the standard way to test against a fake configuration, and Nest
+     * builds every provider whether or not anything injects it, so the module has to boot. The fake was
+     * never validated here, so its record names nothing: a consumer that needs the declared names sees
+     * an empty set and can refuse on its own.
      */
-    const useFactory: (config: unknown) => unknown = Reflect.get(
-      bymaxConfigProvenanceProvider,
-      'useFactory'
-    )
+    const moduleRef = await Test.createTestingModule({
+      imports: [BymaxConfigModule.forRoot({ schema, source: { DATABASE_URL: 'db' } }), ReaderModule]
+    })
+      .overrideProvider(BYMAX_CONFIG)
+      .useValue({ server: { port: 1 } })
+      .compile()
 
-    expect(() => useFactory({})).toThrow('has no provenance record')
+    const reader = moduleRef.get(Reader, { strict: false })
+
+    expect(reader.config).toEqual({ server: { port: 1 } })
+    expect(reader.provenance.supplied.size).toBe(0)
+    expect(reader.provenance.declared.size).toBe(0)
+    expect(Object.isFrozen(reader.provenance)).toBe(true)
   })
 })
 

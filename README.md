@@ -1216,8 +1216,7 @@ declares `secret: true` may not declare `exposure: 'plain'` or `'url'` either.
 A leaf's metadata is read from the leaf, from every wrapper around it, and from both sides of a pipe (so `.pipe()` and
 `z.preprocess()` count). A `secret` or `exposure` declared inside a union, an intersection, a lazy schema or a container
 such as an array cannot be assigned to one leaf, so it is refused at boot instead of ignored; declare it on the leaf
-itself. Metadata that Zod does not keep as an own property of the node, such as a key inherited from a prototype or a
-non-enumerable one, is not seen. `description`, `title` and `group` only label a variable, so an empty or non-string
+itself. Zod itself drops a key that `.meta()` receives as inherited or non-enumerable, so such a key is never seen. `description`, `title` and `group` only label a variable, so an empty or non-string
 value is ignored.
 
 The sources of `BYMAX_CONFIG_UNKNOWN_KEY` are told apart by the issue's fields. Under `strict`, a source variable that

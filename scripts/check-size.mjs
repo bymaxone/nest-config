@@ -30,8 +30,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // Calibration history (newest first):
 //   - The internal subpath measures 14.52 KiB brotli (14870 bytes): the engine below plus the metadata walk
 //     (secret and exposure refusal over the memoised schema graph, `Map` and `Set` entries included), the
-//     provenance record and the source mapping. The budget, 14908 bytes (14.56 KiB), is that measurement
-//     plus 38 bytes.
+//     provenance record and the source mapping. The budget, 14900 bytes (14.55 KiB), is that measurement
+//     plus 30 bytes.
 //   - The internal subpath measures 12.16 KiB brotli (12449 bytes): the engine below plus the own `constructor`
 //     given to the options that `forRootAsync` resolves. The budget, 12487 bytes (12.19 KiB), is that
 //     measurement plus 38 bytes.
@@ -129,7 +129,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //     real public API lands and the built artifact stabilizes.
 const BUDGETS = [
   { name: 'root (schema, module, service)', path: 'dist/index.mjs', brotli: 5.25 * 1024 },
-  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 14908 },
+  { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 14900 },
   { name: 'testing (test doubles)', path: 'dist/testing/index.mjs', brotli: 7 * 1024 }
 ]
 

@@ -1202,7 +1202,7 @@ that cannot be used (see below).
 #### Metadata keys that describe a variable
 
 A leaf may declare `meta({ secret: true })`, `meta({ exposure })` and `meta({ description })`, and a namespace may
-declare `meta({ secret: true })`, `meta({ exposure })`, `meta({ title })`, `meta({ description })` and `meta({ group })`. The keys are read
+declare `meta({ secret: true })`, `meta({ exposure })`, `meta({ title })`, `meta({ description })` and `meta({ group })`. The leaf keys are read
 through wrappers, like `meta({ env })`, and the outermost usable value wins. They do not change validation or the
 configuration; they say how a variable may be described to a person. `meta({ secret: true })` on a namespace marks
 every leaf of it as a secret.

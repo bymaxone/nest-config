@@ -18,7 +18,7 @@ as the GitHub Release body, so each released version needs a matching
 ### Added
 
 - `BYMAX_CONFIG_PROVENANCE` and the `ConfigProvenance` type: which declared variables the source supplied. The record holds two read-only sets of variable names, `supplied` (a non-empty string in the source) and `declared` (every variable the schema reads), and never a value. `BymaxConfigModule` provides and exports it beside `BYMAX_CONFIG`.
-- Leaf metadata `secret`, `exposure` and `description`, and namespace metadata `secret`, `exposure`, `title`, `description` and `group`, read through wrappers like `meta({ env })`. They describe a variable and change neither validation nor the configuration. `meta({ secret: true })` on a namespace marks every leaf of it as a secret; the key had no meaning on a namespace before.
+- Leaf metadata `secret`, `exposure` and `description`, read through wrappers like `meta({ env })`, and namespace metadata `secret`, `exposure`, `title`, `description` and `group`. They describe a variable and change neither validation nor the configuration. `meta({ secret: true })` on a namespace marks every leaf of it as a secret; the key had no meaning on a namespace before.
 
 ### Changed
 

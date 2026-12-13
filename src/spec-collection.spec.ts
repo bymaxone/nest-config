@@ -4,10 +4,11 @@
  * running, so a mutation run records a runtime error, outside the score, instead of a failed
  * assertion.
  *
- * The body of a test or a hook runs later, and so does a function that is only stored. A function
- * handed to anything else, written there or passed by its own name, is read as running now. Calls
- * are followed through the functions of the same file that are declared by name or bound to a
- * variable: not through methods, namespace members or the functions of another file.
+ * What runs during collection: everything outside a function, plus a function handed to a call,
+ * whether written there or passed by name. What does not: the body of a test or a hook, what is
+ * handed to them, and a function that is only stored. Calls are followed through the functions of
+ * the same file that are declared by name or bound to a variable. Not followed: methods, members
+ * of a local object, functions held in an array or an object, and the functions of another file.
  *
  * @layer tests
  */
@@ -26,9 +27,23 @@ const LIBRARY = /^(\.\.?(\/|$)|@bymax-one\/nest-config)/
 /** A sibling module that holds no code of the library. */
 const DATA_ONLY = /\.(data|types)$/
 
-/** The identifier a call chain starts from: `a` in `a.b(c)`. */
+/** The expression under the parentheses and type operators around it. */
+function unwrapped(node: ts.Node): ts.Node {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node)
+  ) {
+    return unwrapped(node.expression)
+  }
+  return node
+}
+
+/** The identifier a call chain starts from: `a` in `a.b(c)` and in `a.b`c`(d)`. */
 function rootName(node: ts.Node): string {
   if (ts.isIdentifier(node)) return node.text
+  if (ts.isTaggedTemplateExpression(node)) return rootName(node.tag)
   const inner = (node as { expression?: ts.Node }).expression
   return inner === undefined ? '' : rootName(inner)
 }
@@ -50,12 +65,6 @@ function importedNames(file: ts.SourceFile): Set<string> {
   return names
 }
 
-/** Whether a node mentions one of the names. */
-function mentions(node: ts.Node, names: ReadonlySet<string>): boolean {
-  if (ts.isIdentifier(node) && names.has(node.text)) return true
-  return ts.forEachChild(node, (child) => mentions(child, names) || undefined) ?? false
-}
-
 /** The functions whose callback Jest runs after collection. */
 const RUNS_LATER = new Set(['it', 'test', 'xit', 'fit', 'xtest'])
 for (const hook of ['beforeAll', 'beforeEach', 'afterAll', 'afterEach']) RUNS_LATER.add(hook)
@@ -70,12 +79,36 @@ function boundName(node: ts.Node): string | undefined {
     : undefined
 }
 
+/** Whether a call hands its functions to Jest to run after collection. */
+function runsLater(call: ts.CallExpression | ts.NewExpression): boolean {
+  return RUNS_LATER.has(rootName(call.expression))
+}
+
+/** Whether the body of a function is left unread: it runs later, or it is only stored. */
+function isDeferred(node: ts.Node): boolean {
+  let value = node
+  while (unwrapped(value.parent) !== value.parent) value = value.parent
+  const { parent } = value
+  return !(ts.isCallExpression(parent) || ts.isNewExpression(parent)) || runsLater(parent)
+}
+
+/** Whether what a function runs when called mentions one of the names. */
+function reaches(node: ts.Node, names: ReadonlySet<string>): boolean {
+  if (ts.isIdentifier(node) && names.has(node.text)) return true
+  return (
+    ts.forEachChild(node, (child) => {
+      if (ts.isFunctionLike(child) && isDeferred(child)) return undefined
+      return reaches(child, names) || undefined
+    }) ?? false
+  )
+}
+
 /** Adds every named function of the file that reaches one of the names, until none is left. */
 function addHelpers(file: ts.SourceFile, names: Set<string>): void {
   let size = -1
   const visit = (node: ts.Node): void => {
     const name = boundName(node)
-    if (name !== undefined && mentions(node, names)) names.add(name)
+    if (name !== undefined && reaches(node, names)) names.add(name)
     ts.forEachChild(node, visit)
   }
   while (size !== names.size) {
@@ -84,24 +117,16 @@ function addHelpers(file: ts.SourceFile, names: Set<string>): void {
   }
 }
 
-/** Whether the body of a function is left unread: it runs later, or it is only stored. */
-function isDeferred(node: ts.Node): boolean {
-  let value = node
-  while (ts.isParenthesizedExpression(value.parent)) value = value.parent
-  const { parent } = value
-  if (!ts.isCallExpression(parent) && !ts.isNewExpression(parent)) return true
-  return RUNS_LATER.has(rootName(parent.expression))
+/** The name an argument passes a function by: `a` in `f(a)` and in `f(a.b)`. */
+function handedName(argument: ts.Node): string {
+  const value = unwrapped(argument)
+  return ts.isIdentifier(value) || ts.isPropertyAccessExpression(value) ? rootName(value) : ''
 }
 
 /** The library names a call runs: the one it starts from and the ones handed to it. */
-function namesRunBy(node: ts.CallExpression | ts.NewExpression, names: ReadonlySet<string>) {
-  const runner = rootName(node.expression)
-  const handed = RUNS_LATER.has(runner)
-    ? []
-    : Array.from(node.arguments ?? [], (argument) =>
-        ts.isIdentifier(argument) ? argument.text : ''
-      )
-  return [runner, ...handed].filter((name) => names.has(name))
+function namesRunBy(call: ts.CallExpression | ts.NewExpression, names: ReadonlySet<string>) {
+  const handed = runsLater(call) ? [] : Array.from(call.arguments ?? [], handedName)
+  return [rootName(call.expression), ...handed].filter((name) => names.has(name))
 }
 
 /** Each library call a spec evaluates during collection, as `line name`. */
@@ -154,9 +179,22 @@ describe('what counts as running during collection', () => {
     ['a generated describe', "[1].forEach(() => describe('a', () => build()))", ['2 build']],
     ['a skipped describe', "xdescribe('a', () => build())", ['2 build']],
     ['a function that calls itself at once', ';(() => build())()', ['2 build']],
-    ['a library function handed over', '[1].map(build)', ['2 build']]
+    ['a library function handed over', '[1].map(build)', ['2 build']],
+    ['a member handed over', '[1].map(build.strict)', ['2 build']],
+    ['a non-null wrapped callback', '[1].map((() => build())!)', ['2 build']],
+    ['a callback of a constructor', 'new Promise(() => build())', ['2 build']],
+    ['a wrapped function handed over', '[1].map(build as () => void)', ['2 build']],
+    ['a wrapped callback', '[1].map((() => build()) satisfies () => void)', ['2 build']],
+    ['a helper as the body of a describe', "const a = () => build()\ndescribe('a', a)", ['3 a']]
   ])('reports %s', (_label, source, expected) => {
     expect(collectionCalls(IMPORT + source)).toEqual(expected)
+  })
+
+  it.each([
+    ['a default import', "import api from './api'\napi()", ['2 api']],
+    ['a namespace import', "import * as api from './api'\napi.build()", ['2 api']]
+  ])('reports %s', (_label, source, expected) => {
+    expect(collectionCalls(source)).toEqual(expected)
   })
 
   it.each(['..', '.'])("reports a call imported from '%s'", (from) => {
@@ -170,7 +208,11 @@ describe('what counts as running during collection', () => {
     ['a helper handed to a hook', 'const setup = () => build()\nbeforeAll(setup)'],
     ['a library function handed to a test', "it('a', build)"],
     ['a row built inside the test', "it.each([() => build()])('a', (make) => make())"],
-    ['a helper that no one calls during collection', 'const make = () => build()']
+    ['a helper that no one calls during collection', 'const make = () => build()'],
+    ['a helper that only registers tests', "const add = () => it('a', () => build())\nadd()"],
+    ['a helper that only returns a factory', 'const make = () => () => build()\nmake()'],
+    ['a call inside a template table test', "it.each`a\\n${1}`('a', () => build())"],
+    ['a wrapped function that is only stored', 'const make = (() => build()) as () => void']
   ])('allows %s', (_label, source) => {
     expect(collectionCalls(IMPORT + source)).toEqual([])
   })

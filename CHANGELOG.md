@@ -15,6 +15,8 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
 ### Added
 
 - `BYMAX_CONFIG_PROVENANCE` and the `ConfigProvenance` type: which declared variables the source supplied. The record holds two read-only sets of variable names, `supplied` (a non-empty string in the source) and `declared` (every variable the schema reads), and never a value. `BymaxConfigModule` provides and exports it beside `BYMAX_CONFIG`.
@@ -1394,4 +1396,5 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/bymaxone/nest-config/compare/v1.4.0...v1.5.0

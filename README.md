@@ -630,12 +630,13 @@ The first rule that applies wins:
 5. Otherwise masked, `'unclassified'`.
 
 `exposure: 'masked'` reports `'declared'`. The name is upper-cased and split into words on anything but a letter or a
-digit, and a marker matches the end of a word, so `APIKEY`, `JWTSECRET` and `db_password` are secrets:
+digit, the digits a word ends with are ignored, and a marker matches the end of a word, so `APIKEY`, `API_KEY2`,
+`JWTSECRET` and `db_password` are secrets:
 
 - anywhere in the name: `SECRET`, `SECRETS`, `PASSWORD`, `PASSWORDS`, `PASSWD`, `PASS`, `PWD`, `PASSPHRASE`,
   `PEPPER`, `SALT`, `CREDENTIAL`, `CREDENTIALS`, `PRIVATE`, `AUTH`, `DSN`, `CONNECTION_STRING`, `CONNECTIONSTRING`;
-- at the end of the name, ignoring any trailing numbers and `CURRENT`, `PREVIOUS`, `NEXT`, `OLD`, `NEW`: `KEY`,
-  `KEYS`, `TOKEN`, `TOKENS`.
+- at the end of the name, ignoring any trailing `CURRENT`, `PREVIOUS`, `NEXT`, `OLD`, `NEW`: `KEY`, `KEYS`,
+  `TOKEN`, `TOKENS`.
 
 So `JWT_KEY_PREVIOUS` and `METRICS_AUTH_TOKEN` are secrets, and `ACCESS_TOKEN_TTL_SECONDS` and
 `STORAGE_ACCESS_KEY_ID` are not. The rule errs towards masking: `OAUTH_CLIENT_ID` and `BYPASS_CACHE` are masked too.

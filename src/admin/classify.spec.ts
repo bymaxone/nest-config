@@ -11,7 +11,7 @@ import { z } from 'zod'
 
 import { BymaxConfigValidationError, defineEnv } from '@bymax-one/nest-config'
 
-import { classifyLeaves, findUnclassifiedLeaves } from './classify'
+import { classifyLeaves, findUnclassifiedLeaves, inspectSchema } from './classify'
 
 const schema = defineEnv({
   server: z
@@ -80,5 +80,31 @@ describe('classifyLeaves', () => {
 
     expect(() => classifyLeaves(broken)).toThrow(BymaxConfigValidationError)
     expect(() => findUnclassifiedLeaves(broken)).toThrow(BymaxConfigValidationError)
+  })
+})
+
+describe('inspectSchema, with metadata keys planted on the root prototype', () => {
+  const planted = { exposure: 'plain', group: 'planted', title: 'planted', description: 'planted' }
+
+  beforeEach(() => {
+    for (const [name, value] of Object.entries(planted)) {
+      Object.defineProperty(Object.prototype, name, { configurable: true, value })
+    }
+  })
+
+  afterEach(() => {
+    for (const name of Object.keys(planted)) Reflect.deleteProperty(Object.prototype, name)
+  })
+
+  it('reads none of them for a namespace and a leaf that declare nothing', () => {
+    const [namespace] = inspectSchema(defineEnv({ app: z.object({ name: z.string() }) }))
+
+    expect([
+      namespace?.leaves[0]?.classification.maskedReason,
+      namespace?.leaves[0]?.description,
+      namespace?.metadata.group,
+      namespace?.metadata.title,
+      namespace?.metadata.description
+    ]).toEqual(['unclassified', undefined, undefined, undefined, undefined])
   })
 })

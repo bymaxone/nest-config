@@ -71,7 +71,12 @@ describe('hasSecretMarker', () => {
     'REDIS_AUTH',
     'db_password',
     'api-key',
-    'smtp.password'
+    'smtp.password',
+    'API_KEY2',
+    'JWT_SECRET2',
+    'SMTP_PASSWORD1',
+    'DB_PWD01',
+    'TOKEN2_PREVIOUS'
   ])('matches the spelling %s', (name) => {
     expect(hasSecretMarker(name)).toBe(true)
   })

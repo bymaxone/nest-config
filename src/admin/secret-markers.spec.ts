@@ -66,6 +66,15 @@ describe('hasSecretMarker', () => {
     }
   )
 
+  it('takes no word from before the first when every word names a copy', () => {
+    Object.defineProperty(Object.prototype, '-1', { configurable: true, value: 'KEY' })
+    try {
+      expect(hasSecretMarker('OLD')).toBe(false)
+    } finally {
+      Reflect.deleteProperty(Object.prototype, '-1')
+    }
+  })
+
   it.each(['API_KEYS_ENABLED', 'STORAGE_ACCESS_KEY_ID', 'ACCESS_TOKEN_TTL_SECONDS', 'KEY_PREFIX'])(
     'does not match %s',
     (name) => {

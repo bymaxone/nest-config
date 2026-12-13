@@ -33,8 +33,6 @@ const protocolOf = urlGetter('protocol')
 const hostnameOf = urlGetter('hostname')
 const portOf = urlGetter('port')
 const pathnameOf = urlGetter('pathname')
-const searchOf = urlGetter('search')
-const hashOf = urlGetter('hash')
 const usernameOf = urlGetter('username')
 const passwordOf = urlGetter('password')
 
@@ -111,8 +109,6 @@ export interface ParsedUrl {
   readonly hostname: string
   readonly port: number | null
   readonly pathname: string
-  readonly search: string
-  readonly hash: string
   readonly carriesUserinfo: boolean
 }
 
@@ -135,8 +131,6 @@ export function parseUrl(text: string): ParsedUrl | undefined {
     hostname: apply(hostnameOf, url, []),
     port: port === '' ? null : toNumber(port),
     pathname: apply(pathnameOf, url, []),
-    search: apply(searchOf, url, []),
-    hash: apply(hashOf, url, []),
     carriesUserinfo: apply(usernameOf, url, []) !== '' || apply(passwordOf, url, []) !== ''
   }
 }

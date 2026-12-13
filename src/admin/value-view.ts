@@ -4,7 +4,8 @@
  * @layer Utility
  */
 
-import { append, cut, indexOf, isArray, isFiniteNumber, ownValue, parseUrl } from './captured'
+import { append, cut, indexOf, isArray, isFiniteNumber } from './captured'
+import { matches, ownValue, parseUrl } from './captured'
 import type { ParsedUrl } from './captured'
 import type { ConfigMaskedReason, ConfigState, ConfigUrlDescription } from './types'
 import type { ConfigPlainValue } from './types'
@@ -47,23 +48,25 @@ function holdsCredentialShape(text: string): boolean {
 }
 
 /**
- * Whether a part of a parsed URL holds what userinfo or a connection string would. An unencoded `/`, `?`
- * or `#` in a password ends the authority early, leaving the `@` in the path, query or fragment and
- * the text before it read as host and port.
+ * An `@` after the authority of a text: past the scheme and its slashes, behind the first `/`, `\`,
+ * `?` or `#`. An unencoded one of those in a password ends the authority early, so the text before it
+ * is read as host and port. The text itself is searched because parsing drops a dot segment, `@` and all.
  */
-function holdsStrayCredential({ hostname, pathname, search, hash }: ParsedUrl): boolean {
+const AT_AFTER_AUTHORITY = /^[^:]*:[/\\]*(?![/\\])[^/\\?#]*[/\\?#][^]*@/
+
+/** Whether a URL holds, outside its userinfo, what userinfo or a connection string would. */
+function holdsStrayCredential({ hostname, pathname }: ParsedUrl, text: string): boolean {
   return (
     indexOf(hostname, ';') !== -1 ||
     indexOf(pathname, ';') !== -1 ||
     indexOf(pathname, '@') !== -1 ||
-    indexOf(search, '@') !== -1 ||
-    indexOf(hash, '@') !== -1
+    matches(AT_AFTER_AUTHORITY, text)
   )
 }
 
 /** The URL form, or masked when a part outside the userinfo may hold a credential. */
-function urlForm(url: ParsedUrl): ValueView {
-  if (holdsStrayCredential(url)) return CREDENTIALS
+function urlForm(url: ParsedUrl, text: string): ValueView {
+  if (holdsStrayCredential(url, text)) return CREDENTIALS
   const { protocol, hostname, port, pathname } = url
   return {
     state: 'url',
@@ -74,7 +77,7 @@ function urlForm(url: ParsedUrl): ValueView {
 /** A text of a leaf declared `plain`: cut to the limit, turned into the URL form, or masked. */
 function plainText(text: string, limits: ValueLimits): ValueView {
   const url = parseUrl(text)
-  if (url?.carriesUserinfo === true) return urlForm(url)
+  if (url?.carriesUserinfo === true) return urlForm(url, text)
   if (holdsCredentialShape(text)) return CREDENTIALS
   return text.length > limits.maxValueLength
     ? { state: 'plain', value: cut(text, limits.maxValueLength), isTruncated: true }
@@ -137,5 +140,5 @@ export function plainView(value: unknown, limits: ValueLimits): ValueView {
 export function urlView(value: unknown): ValueView {
   if (typeof value !== 'string') return UNREPRESENTABLE
   const url = parseUrl(value)
-  return url === undefined ? CREDENTIALS : urlForm(url)
+  return url === undefined ? CREDENTIALS : urlForm(url, value)
 }

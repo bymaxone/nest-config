@@ -119,7 +119,11 @@ describe('a password with an unencoded query or fragment delimiter', () => {
     ['APP_TARGET', 'redis://admin:9876#tail@cache.internal:6379'],
     ['APP_TARGET', 'https://token?tail@api.example.test'],
     ['APP_TEXT', 'postgres://user:p@hunter2?x@db.internal/app'],
-    ['APP_TEXT', 'postgres://user:p@hunter2#x@db.internal/app']
+    ['APP_TEXT', 'postgres://user:p@hunter2#x@db.internal/app'],
+    ['APP_TARGET', 'redis://admin:9876/pw@db.internal/..'],
+    ['APP_TARGET', 'https:admin:9876/pw@db.internal/%2e%2e'],
+    ['APP_TARGET', String.raw`https://admin:9876\pw@db.internal\..`],
+    ['APP_TEXT', 'postgres://user:p@hunter2/x@db.internal/..']
   ])('masks %s holding %j', async (name, value) => {
     const described = await of(name, value)
 

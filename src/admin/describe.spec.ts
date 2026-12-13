@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { defineEnv } from '@bymax-one/nest-config'
 
 import { bootAdmin } from '../__tests__/admin-boot'
+import { describeConfiguration } from './describe'
 import { ConfigDescriptionService } from './description.service'
 
 /** The service of a booted application. */
@@ -186,5 +187,37 @@ describe('describeConfig', () => {
       isDefault: false,
       value: 'primary'
     })
+  })
+})
+
+describe('describeConfiguration, with group text planted on the root prototype', () => {
+  const planted = ['title', 'description']
+
+  beforeEach(() => {
+    for (const name of planted) {
+      Object.defineProperty(Object.prototype, name, { configurable: true, value: 'planted' })
+    }
+  })
+
+  afterEach(() => {
+    for (const name of planted) Reflect.deleteProperty(Object.prototype, name)
+  })
+
+  it('keeps the title and the description a namespace declares for its group', () => {
+    const declared = defineEnv({
+      app: z.object({}).meta({ title: 'Server', description: 'The listener' })
+    })
+
+    const { description } = describeConfiguration(
+      declared,
+      { app: {} },
+      { declared: new Set(), supplied: new Set() },
+      { maxValueLength: 256, maxListItems: 50 }
+    )
+
+    expect([description.groups[0]?.title, description.groups[0]?.description]).toEqual([
+      'Server',
+      'The listener'
+    ])
   })
 })

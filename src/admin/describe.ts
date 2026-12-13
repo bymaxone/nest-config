@@ -4,7 +4,7 @@
  * @layer Utility
  */
 
-import { deepFreeze } from '@bymax-one/nest-config/internal'
+import { bare, deepFreeze } from '@bymax-one/nest-config/internal'
 import type { ConfigProvenance, EnvSchema } from '@bymax-one/nest-config/internal'
 
 import { append, define, emptyRecord, ownValue } from './captured'
@@ -77,7 +77,8 @@ function groupFor(groups: GroupDraft[], namespace: InspectedNamespace): GroupDra
     if ((groups[at] as GroupDraft).name === name) draft = groups[at]
   }
   if (draft === undefined) {
-    draft = { name, variables: [] }
+    // With no prototype, so `??=` sees only the text a namespace of the group declared.
+    draft = bare<GroupDraft>({ name, variables: [] })
     append(groups, draft)
   }
   if (title !== undefined) draft.title ??= title

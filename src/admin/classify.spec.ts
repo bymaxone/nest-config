@@ -108,3 +108,35 @@ describe('inspectSchema, with metadata keys planted on the root prototype', () =
     ]).toEqual(['unclassified', undefined, undefined, undefined, undefined])
   })
 })
+
+describe('what classifyLeaves refuses before it classifies', () => {
+  const schema = defineEnv({ app: z.object({ name: z.string() }) })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('refuses two leaves that read one variable', () => {
+    const collided = defineEnv({
+      app: z.object({ name: z.string(), other: z.string().meta({ env: 'APP_NAME' }) })
+    })
+
+    expect(() => classifyLeaves(collided)).toThrow(BymaxConfigValidationError)
+  })
+
+  it('refuses a replaced built-in', () => {
+    jest.spyOn(String.prototype, 'split').mockReturnValue([])
+
+    expect(() => classifyLeaves(schema)).toThrow(/built-ins/)
+  })
+
+  it('says it was reading the schema when the read throws', () => {
+    const throwing = new Proxy(schema, {
+      get: () => {
+        throw new Error('unreadable')
+      }
+    })
+
+    expect(() => classifyLeaves(throwing)).toThrow(/reading the schema/)
+  })
+})

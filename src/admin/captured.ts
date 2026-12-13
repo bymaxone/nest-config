@@ -21,6 +21,8 @@ const includesOf = Array.prototype.includes
 const pushOf = Array.prototype.push
 const execOf = RegExp.prototype.exec
 const UrlIntrinsic = URL
+/** The arguments of a built-in that takes none. */
+const NO_ARGUMENTS: [] = []
 
 /** The getter of one `URL` property, as it was when the module loaded. */
 function urlGetter(name: string): (this: URL) => string {
@@ -54,7 +56,7 @@ export function emptyRecord<TValue>(): Record<string, TValue> {
 }
 
 /**
- * Set an enumerable own property by definition, which runs no inherited setter.
+ * Set an own property by definition, which runs no inherited setter.
  *
  * @param record - A record made by {@link emptyRecord}.
  * @param key - The property name.
@@ -63,7 +65,6 @@ export function emptyRecord<TValue>(): Record<string, TValue> {
 export function define<TValue>(record: Record<string, TValue>, key: string, value: TValue): void {
   const descriptor = createOf(null) as PropertyDescriptor
   descriptor.value = value
-  descriptor.enumerable = true
   defineOf(record, key, descriptor)
 }
 
@@ -87,11 +88,11 @@ export const indexOf = (text: string, part: string, from = 0): number =>
   apply(indexOfOf, text, [part, from])
 
 /** `String.prototype.toUpperCase`. */
-export const upper = (text: string): string => apply(upperOf, text, [])
+export const upper = (text: string): string => apply(upperOf, text, NO_ARGUMENTS)
 
 /** Whether a text ends with another. */
 export const endsWith = (text: string, end: string): boolean =>
-  text.length >= end.length && apply(sliceOf, text, [text.length - end.length]) === end
+  apply(sliceOf, text, [text.length - end.length]) === end
 
 /** `Array.prototype.includes`. */
 export const includes = <TItem>(list: readonly TItem[], item: TItem): boolean =>
@@ -128,12 +129,13 @@ export function parseUrl(text: string): ParsedUrl | undefined {
   } catch {
     return undefined
   }
-  const port = apply(portOf, url, [])
+  const port = apply(portOf, url, NO_ARGUMENTS)
   return {
-    protocol: apply(protocolOf, url, []),
-    hostname: apply(hostnameOf, url, []),
+    protocol: apply(protocolOf, url, NO_ARGUMENTS),
+    hostname: apply(hostnameOf, url, NO_ARGUMENTS),
     port: port === '' ? null : toNumber(port),
-    pathname: apply(pathnameOf, url, []),
-    carriesUserinfo: apply(usernameOf, url, []) !== '' || apply(passwordOf, url, []) !== ''
+    pathname: apply(pathnameOf, url, NO_ARGUMENTS),
+    carriesUserinfo:
+      apply(usernameOf, url, NO_ARGUMENTS) !== '' || apply(passwordOf, url, NO_ARGUMENTS) !== ''
   }
 }

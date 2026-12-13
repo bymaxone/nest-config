@@ -58,31 +58,39 @@ function unnumbered(word: string): string {
 }
 
 /**
- * The words of a name in upper case: the runs of letters and digits, each without the digits it ends
- * with. A run of digits alone is no word.
+ * The words of a name in upper case, listed and as one text with `_` after each: the runs of letters
+ * and digits, each without the digits it ends with. A run of digits alone is no word.
  */
-function wordsOf(name: string): string[] {
-  // The space ends the last word inside the loop.
-  const text = `${upper(name)} `
+function wordsOf(name: string): { readonly words: string[]; readonly joined: string } {
+  const text = upper(name)
+  // Stryker disable next-line ArrayDeclaration: an element added here is lower case, so it holds no marker, and only the last word that names no copy is read by position.
   const words: string[] = []
+  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
+  let joined = ''
+  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
   let word = ''
-  for (let at = 0; at < text.length; at += 1) {
+  // One past the end reads no character, which ends the last word.
+  for (let at = 0; at <= text.length; at += 1) {
     const character = text[at] as string
     if (indexOf(WORD_CHARACTERS, character) !== -1) {
       word += character
-    } else if (word !== '') {
+    } else {
       const kept = unnumbered(word)
-      if (kept !== '') append(words, kept)
+      if (kept !== '') {
+        append(words, kept)
+        joined += `${kept}_`
+      }
       word = ''
     }
   }
-  return words
+  return { words, joined }
 }
 
 /** The word the last-word markers are compared with: the last that names no copy, or else the first. */
 function stemOf(words: readonly string[]): string {
   let end = words.length
-  while (end > 1 && includes(COPY_WORDS, words[end - 1] as string)) end -= 1
+  while (includes(COPY_WORDS, words[end - 1] as string)) end -= 1
+  // Stryker disable next-line StringLiteral: reached only when every word names a copy or none is left, and no marker ends the text put here.
   return words[end - 1] ?? ''
 }
 
@@ -104,11 +112,10 @@ function stemOf(words: readonly string[]): string {
  * ```
  */
 export function hasSecretMarker(variable: string): boolean {
-  const words = wordsOf(variable)
-  let joined = '_'
-  for (let at = 0; at < words.length; at += 1) joined += `${words[at] as string}_`
-  for (let at = 0; at < SECRET_NAME_MARKERS_ANYWHERE.length; at += 1) {
-    if (indexOf(joined, `${SECRET_NAME_MARKERS_ANYWHERE[at] as string}_`) !== -1) return true
+  const { words, joined } = wordsOf(variable)
+  let left = SECRET_NAME_MARKERS_ANYWHERE.length
+  while (left--) {
+    if (indexOf(joined, `${SECRET_NAME_MARKERS_ANYWHERE[left] as string}_`) !== -1) return true
   }
   const stem = stemOf(words)
   for (let at = 0; at < SECRET_NAME_MARKERS_LAST.length; at += 1) {

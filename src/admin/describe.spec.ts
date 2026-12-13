@@ -221,3 +221,17 @@ describe('describeConfiguration, with group text planted on the root prototype',
     ])
   })
 })
+
+describe('the names describeVariable looks up', () => {
+  it('answers undefined for a declared variable longer than 128 characters', async () => {
+    const long = 'A'.repeat(129)
+    const moduleRef = await bootAdmin(
+      defineEnv({ app: z.object({ name: z.string().default('n').meta({ env: long }) }) }),
+      {}
+    )
+    const service = moduleRef.get(ConfigDescriptionService)
+
+    expect(service.describeConfig().groups[0]?.variables[0]?.name).toBe(long)
+    expect(service.describeVariable(long)).toBeUndefined()
+  })
+})

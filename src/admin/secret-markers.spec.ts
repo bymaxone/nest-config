@@ -100,3 +100,19 @@ describe('hasSecretMarker', () => {
     ]).toEqual([true, true])
   })
 })
+
+describe('copy words and digits', () => {
+  it.each(['CURRENT', 'PREVIOUS', 'NEXT', 'OLD', 'NEW'])(
+    'reads the word before a trailing %s',
+    (copy) => {
+      expect(hasSecretMarker(`API_KEY_${copy}`)).toBe(true)
+    }
+  )
+
+  it.each(['PASS2X', 'PA2SS'])(
+    'keeps the digits inside a word, so %s carries no marker',
+    (name) => {
+      expect(hasSecretMarker(name)).toBe(false)
+    }
+  )
+})

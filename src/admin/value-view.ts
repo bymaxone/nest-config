@@ -62,8 +62,9 @@ function holdsCredentialShape(text: string): boolean {
  * An `@` after the authority of a text: past the scheme and its slashes, behind the first `/`, `\`,
  * `?` or `#`. An unencoded one of those in a password ends the authority early, so the text before it
  * is read as host and port. The text itself is searched because parsing drops a dot segment, `@` and all.
+ * The match may start at any `:`, since what matches from a later one also matches from the first.
  */
-const AT_AFTER_AUTHORITY = /^[^:]*:[/\\]*(?![/\\])[^/\\?#]*[/\\?#][^]*@/
+const AT_AFTER_AUTHORITY = /:[/\\]*(?![/\\])[^/\\?#]*[/\\?#][^]*@/
 
 /** Whether a URL holds, outside its userinfo, what userinfo or a connection string would. */
 function holdsStrayCredential({ hostname, pathname }: ParsedUrl, text: string): boolean {
@@ -104,9 +105,8 @@ function itemsOf(list: readonly unknown[]): Item[] | ValueView {
   for (let at = 0; at < list.length; at += 1) {
     const item = ownValue(list, at)
     if (!isItem(item)) return UNREPRESENTABLE
-    if (typeof item === 'string') {
-      if (parseUrl(item)?.carriesUserinfo === true || holdsCredentialShape(item)) return CREDENTIALS
-    }
+    // URL userinfo sits before an `@` that follows the `:` of the scheme, which the shape covers.
+    if (typeof item === 'string' && holdsCredentialShape(item)) return CREDENTIALS
     append(items, item)
   }
   return items

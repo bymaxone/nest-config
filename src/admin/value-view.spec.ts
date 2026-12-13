@@ -54,7 +54,8 @@ function makeValue(kind: string): unknown {
     infinite: [Number.POSITIVE_INFINITY],
     accessor: Object.defineProperty([1], 0, { get: () => 1 }),
     mixed: ['a', 1, true],
-    number: 7
+    number: 7,
+    empty: []
   }
   return made[kind]
 }
@@ -316,5 +317,42 @@ describe('a value that is no plain value', () => {
 
   it('shows a number made by a transform', async () => {
     expect(await of('APP_MADE', 'number')).toMatchObject({ state: 'plain', value: 7 })
+  })
+})
+
+describe('where the shape of a value decides', () => {
+  it('counts an empty list as unset', async () => {
+    expect(await of('APP_MADE', 'empty')).toMatchObject({ state: 'plain', isSet: false })
+  })
+
+  it('shows a short list as exactly its items', async () => {
+    const described = (await of('APP_LIST', 'a b')) as { value: unknown }
+
+    expect(described.value).toStrictEqual(['a', 'b'])
+  })
+
+  it('does not call an item of exactly the limit truncated', async () => {
+    const described = await of('APP_LIST', 'ab', { maxValueLength: 2 })
+
+    expect(described).toMatchObject({ value: ['ab'] })
+    expect(Object.keys(described as object)).not.toContain('isTruncated')
+  })
+
+  it('shows the URL form of a URL whose userinfo is a user name alone', async () => {
+    expect(await of('APP_TEXT', 'https://user@h.test/p')).toMatchObject({
+      state: 'url',
+      url: { host: 'h.test', pathname: '/p' }
+    })
+  })
+
+  it('shows a text whose @ comes before its first colon', async () => {
+    expect(await of('APP_TEXT', 'me@:x')).toMatchObject({ state: 'plain', value: 'me@:x' })
+  })
+
+  it('masks a URL that carries an @ in its path and has no authority', async () => {
+    expect(await of('APP_TARGET', 'mailto:ops@example.test')).toMatchObject({
+      state: 'masked',
+      maskedReason: 'credentials'
+    })
   })
 })

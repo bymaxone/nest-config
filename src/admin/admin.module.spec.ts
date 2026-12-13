@@ -185,6 +185,7 @@ describe('refusals at boot', () => {
     expect(await refusalOf({ schema: equal })).toEqual([
       expect.objectContaining({
         path: 'schema',
+        variable: '(options)',
         message: expect.stringContaining('the same object that validated BYMAX_CONFIG')
       })
     ])
@@ -228,5 +229,95 @@ describe('the testing entry', () => {
     expect(moduleRef.get(ConfigDescriptionService).describeVariable('APP_NAME')).toMatchObject({
       value: 'overridden'
     })
+  })
+})
+
+describe('what a refusal says', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  /** Register statically with options of any shape. */
+  const register = (options: unknown): DynamicModule =>
+    BymaxConfigAdminModule.forRoot(options as BymaxConfigAdminForRootOptions)
+
+  /** Register with options the factory builds once the configuration and its provenance exist. */
+  const withFactory = (useFactory: () => unknown) =>
+    compile(
+      config(),
+      BymaxConfigAdminModule.forRootAsync({
+        inject: [BYMAX_CONFIG, root.BYMAX_CONFIG_PROVENANCE],
+        useFactory: useFactory as () => BymaxConfigAdminForRootOptions
+      })
+    )
+
+  it('names the range of a refused limit', async () => {
+    const [issue] = await refusalOf({ schema, maxValueLength: 0 })
+
+    expect(issue?.message).toBe('must be an integer from 1 to 4096')
+  })
+
+  it('files an unknown option under the options, and says it is ignored', async () => {
+    const [issue] = await refusalOf({ schema, extra: 1 })
+
+    expect(issue).toMatchObject({
+      variable: '(options)',
+      message: expect.stringContaining('a misspelled option is ignored')
+    })
+  })
+
+  it('names isGlobal when it is not a boolean', () => {
+    expect(() => register({ schema, isGlobal: 'yes' })).toThrow(/isGlobal must be a boolean/)
+  })
+
+  it('leaves options that are not an object to the refusal at boot', async () => {
+    expect(() => register(undefined)).not.toThrow()
+    await expect(withFactory(() => null)).rejects.toThrow('received null')
+  })
+
+  it('refuses a replaced built-in before it reads the options', async () => {
+    const registration = withFactory(() => {
+      jest.spyOn(String.prototype, 'split').mockReturnValue([])
+      return { schema, maxValueLength: 0 }
+    })
+
+    await expect(registration).rejects.toThrow(/built-ins/)
+  })
+
+  it('says it was reading the options when the read throws', async () => {
+    const throwing = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new Error('unreadable')
+        }
+      }
+    )
+
+    await expect(withFactory(() => throwing)).rejects.toThrow(
+      /reading the options of BymaxConfigAdminModule/
+    )
+  })
+
+  it('says it was describing the configuration when a value cannot be read', async () => {
+    const unreadable = z.string().transform(
+      () =>
+        new Proxy([], {
+          get: (target, property) => {
+            if (property === 'length') throw new Error('unreadable')
+            return Reflect.get(target, property) as unknown
+          }
+        })
+    )
+    const broken = defineEnv({
+      app: z.object({ name: unreadable }).meta({ exposure: 'plain' })
+    }) as EnvSchema
+
+    await expect(
+      compile(
+        BymaxConfigModule.forRoot({ schema: broken, source: { APP_NAME: 'x' } }),
+        BymaxConfigAdminModule.forRoot({ schema: broken })
+      )
+    ).rejects.toThrow(/describing the configuration/)
   })
 })

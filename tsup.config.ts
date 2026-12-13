@@ -4,7 +4,8 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     'internal/index': 'src/internal/index.ts',
-    'testing/index': 'src/testing/index.ts'
+    'testing/index': 'src/testing/index.ts',
+    'admin/index': 'src/admin/index.ts'
   },
   format: ['esm'],
   dts: true,

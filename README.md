@@ -99,11 +99,12 @@ minimal.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.`          | `BymaxConfigModule`, `ConfigService`, `defineEnv`, `resolveSourceNames`, the DI tokens, `BymaxConfigValidationError`, `ConfigErrorCode` and every option type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `./testing`  | `configTestingModule`, `createTestConfig` — a validated config for a test without booting the application's own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `./admin`    | `BymaxConfigAdminModule`, `ConfigDescriptionService` and the classification helpers: the validated configuration described without its secrets. See [Describing the configuration](#-describing-the-configuration-to-an-administrator)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `./internal` | The shared runtime both entry points build on. **Not public API**: it is in the `exports` map because it has to resolve at runtime, not because it is meant to be imported, and it carries no compatibility promise: any export can change in any release. Besides the root's exports it holds `createValidatedConfig`, `assertNamespaces`, `assertDistinctVariables`, `guarded`, `libraryError` and `unusableOverrideIssues`, the validation steps the entry points share. `libraryError` builds the errors the guards pass through unchanged, so code that imports it can forge them: the brand protects against an ordinary throw of the public error class, not against code that deliberately imports this subpath |
 
-`.` and `./testing` are separate bundles, and a module reached from both by a
+`.`, `./testing` and `./admin` are separate bundles, and a module reached from two by a
 relative path would be _copied_ into each — a copied class is a different injection
-token and a different `instanceof` target. `./internal` is the one bundle they both
+token and a different `instanceof` target. `./internal` is the one bundle they all
 import by package specifier, which is what gives `ConfigService` a single identity.
 
 ### Install
@@ -541,6 +542,161 @@ reported. A closed namespace would have named that variable and refused to boot.
 > unbinds the declared `OTEL_ENABLED`, whose `.default()` then manufactures a
 > plausible value while the variable silently stops being read.
 
+## 🔎 Describing the configuration to an administrator
+
+`@bymax-one/nest-config/admin` answers "what is this process configured with?" for a settings screen or a support
+endpoint, without handing out a secret. It is read-only, adds no controller and no guard, and the root entry does not
+import it. It never reads `process.env`, writes no log and performs no I/O.
+
+```typescript
+import { Module } from '@nestjs/common'
+import { BymaxConfigModule } from '@bymax-one/nest-config'
+import { BymaxConfigAdminModule } from '@bymax-one/nest-config/admin'
+import { envSchema } from './config/env.schema'
+
+@Module({
+  imports: [
+    BymaxConfigModule.forRoot({ schema: envSchema }),
+    BymaxConfigAdminModule.forRoot({ schema: envSchema })
+  ]
+})
+export class AppModule {}
+```
+
+Serve it from a controller of your own, behind a guard that admits platform administrators only. The guard below
+reads the user your authentication attached to the request:
+
+```typescript
+import { Injectable } from '@nestjs/common'
+import type { CanActivate, ExecutionContext } from '@nestjs/common'
+
+@Injectable()
+export class PlatformAdminGuard implements CanActivate {
+  public canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<{ user?: { isPlatformAdmin?: boolean } }>()
+    return request.user?.isPlatformAdmin === true
+  }
+}
+```
+
+```typescript
+import { Controller, Get, UseGuards } from '@nestjs/common'
+import { ConfigDescriptionService } from '@bymax-one/nest-config/admin'
+import type { ConfigDescription } from '@bymax-one/nest-config/admin'
+import { PlatformAdminGuard } from './auth/platform-admin.guard'
+
+@Controller('platform/configuration')
+@UseGuards(PlatformAdminGuard)
+export class ConfigurationController {
+  public constructor(private readonly configuration: ConfigDescriptionService) {}
+
+  @Get()
+  public describe(): ConfigDescription {
+    return this.configuration.describeConfig()
+  }
+}
+```
+
+### Options
+
+| Option           | Default  | Meaning                                                               |
+| ---------------- | -------- | --------------------------------------------------------------------- |
+| `schema`         | required | The **same schema object** that validated `BYMAX_CONFIG`              |
+| `maxValueLength` | `256`    | Longest plain string shown, an integer from 1 to 4096                 |
+| `maxListItems`   | `50`     | Longest plain list shown, an integer from 1 to 1000                   |
+| `isGlobal`       | `false`  | Whether the service is visible to modules that do not import this one |
+
+`forRootAsync` takes the same options from a factory. The options are behind the `BYMAX_CONFIG_ADMIN_OPTIONS` token.
+The module injects `BYMAX_CONFIG` and `BYMAX_CONFIG_PROVENANCE`, so a `BymaxConfigModule` registered with
+`isGlobal: false` has to be imported through `forRootAsync`'s `imports`.
+
+The module refuses to boot with a `BymaxConfigValidationError` (`BYMAX_CONFIG_INVALID`, variable `(options)`) when
+a limit is out of range, when `schema` is not a schema, when it is another object than the validating one, even an
+equal one, and when `BYMAX_CONFIG` carries no validation record. A second schema could omit a `secret` mark, and a
+value nobody validated cannot be classified. An unknown option is `BYMAX_CONFIG_UNKNOWN_KEY`.
+
+In tests, the configurations built by `configTestingModule` and `createTestConfig` carry the record, so the admin
+module works with them when it is given the same schema object. A hand-written value, or a spread copy of a
+validated one, put under `BYMAX_CONFIG` is refused.
+
+### How a variable is classified
+
+The first rule that applies wins:
+
+1. `meta({ secret: true })` on the leaf or its namespace: masked, `maskedReason: 'secret'`.
+2. A secret marker in the variable name: masked, `'secret_name'`. No option or metadata key turns this off.
+3. The `exposure` of the leaf.
+4. The `exposure` of the namespace.
+5. Otherwise masked, `'unclassified'`.
+
+`exposure: 'masked'` reports `'declared'`. The name is split on `_` and compared case-sensitively: `SECRET`,
+`SECRETS`, `PASSWORD`, `PASSWORDS`, `PASSWD`, `PASSPHRASE`, `PEPPER`, `CREDENTIAL`, `CREDENTIALS` and `PRIVATE` mark
+a secret anywhere; `KEY`, `KEYS`, `TOKEN` and `TOKENS` only as the last token. So `JWT_SECRET_PREVIOUS` and
+`METRICS_AUTH_TOKEN` are secrets, and `ACCESS_TOKEN_TTL_SECONDS` and `STORAGE_ACCESS_KEY_ID` are not. The two lists
+are exported as `SECRET_NAME_MARKERS_ANYWHERE` and `SECRET_NAME_MARKERS_LAST`, with `hasSecretMarker(name)`.
+
+### What is shown
+
+`describeConfig()` returns a `ConfigDescription`: `groups` in namespace declaration order, and `totals` counting
+`variables`, `secrets`, `secretsSet`, `masked` and `onDefault`. A `ConfigGroupDescription` has `name` (the
+`meta({ group })` of the namespace, or its key), `title`, `description` and `variables`; namespaces sharing a group
+are merged where it first appears. `describeVariable(name)` returns one `ConfigVariableDescription`, or `undefined`
+for an undeclared name, one over 128 characters or one holding anything but `A-Z`, `0-9` and `_`. The description is
+built once, while the application boots, deep-frozen, and returned by reference. `title`, `description` and `group`
+that are empty or not strings are ignored.
+
+| Member         | Meaning                                                                             |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `name`, `path` | The environment variable and its `namespace.leaf`                                   |
+| `group`        | The group it is filed under                                                         |
+| `isSecret`     | Declared secret, or marked by name                                                  |
+| `isSet`        | The validated value is not `undefined`, `null`, `''` or an empty list               |
+| `isDefault`    | The source did not supply it (an empty string counts as not supplied) and it is set |
+| `state`        | `'plain'`, `'url'` or `'masked'` (`ConfigState`)                                    |
+| `value`        | Present only for a set `'plain'` variable (`ConfigPlainValue`)                      |
+| `url`          | Present only for a set `'url'` variable (`ConfigUrlDescription`)                    |
+| `maskedReason` | Present only when masked (`ConfigMaskedReason`)                                     |
+| `isTruncated`  | Present when `value` was cut to the limits                                          |
+| `description`  | The `meta({ description })` of the leaf                                             |
+
+A member that does not apply is absent, not `undefined`. The length of a secret is never reported.
+
+- **`url`** holds `protocol`, `host` (the host name alone), `port` (`null` when none, or the scheme's default) and
+  `pathname` (`''` when there is none beyond `/`). Userinfo, query and fragment are dropped. A value that does not
+  parse, or whose host or path holds `@` or `;`, is masked as `'credentials'`.
+- **A `plain` string that parses as a URL with a username or password** is shown in the `url` form. Any other string
+  holding `//` with an `@` after it is masked as `'credentials'`, and one such item masks a whole list. **A URL whose
+  only secret is in its query, with no userinfo, is shown whole under `plain`**: declare such a leaf `url`.
+- **Lists** of strings, numbers and booleans are shown item by item. An object, `Map`, `Date`, `bigint`, function,
+  symbol, nested list or non-finite number is masked as `'unrepresentable'`.
+
+### Testing the classification
+
+`classifyLeaves(schema)` returns a `LeafClassification` for every leaf, and `findUnclassifiedLeaves(schema)` the path
+and variable of those nothing classifies. Both read the schema only, so an application can pin its own rules:
+
+```typescript
+import { classifyLeaves, findUnclassifiedLeaves } from '@bymax-one/nest-config/admin'
+import { envSchema } from './env.schema'
+
+it('leaves no variable unclassified', () => {
+  expect(findUnclassifiedLeaves(envSchema)).toEqual([])
+})
+
+it('treats every variable on the secret list as a secret', () => {
+  const secrets = classifyLeaves(envSchema)
+    .filter((leaf) => leaf.isSecret)
+    .map((leaf) => leaf.variable)
+
+  expect(secrets).toEqual(expect.arrayContaining(['DATABASE_URL', 'STRIPE_WEBHOOK_SIGNING']))
+})
+```
+
+The parameter types of the two registration methods are `BymaxConfigAdminForRootOptions` and
+`BymaxConfigAdminForRootAsyncOptions`, over `BymaxConfigAdminModuleOptions`.
+
+---
+
 ## 🏗️ Architecture
 
 ```
@@ -736,6 +892,7 @@ spells.
 | Aggregation    | Every failure reported at once, so a fix cycle is one restart rather than one per variable                                                                                      |
 | Immutability   | Plain objects and arrays in the validated result are frozen before it is provided; a `Date`, `Map` or `Set` keeps its mutators                                                  |
 | Service state  | The root lives in a private field; serializing the injected service yields namespace names only                                                                                 |
+| Description    | `./admin` masks every variable that nothing classifies, masks a name carrying a secret marker whatever is declared, and drops userinfo, query and fragment from URL forms       |
 | Sources        | `process.env` or the record you inject — no file, no network, no remote provider                                                                                                |
 | Type surface   | Dot paths checked against the schema at compile time; a typo is a build error, not a runtime `undefined`                                                                        |
 | Supply chain   | `dependencies: {}`; third-party Actions pinned by commit SHA (org-internal reusables by tag); CodeQL and OpenSSF Scorecard                                                      |
@@ -749,6 +906,9 @@ Each item names what goes wrong and the fix. The sections linked from it hold th
 - **No `.default()` on a secret.** A default manufactures a value when the variable is missing,
   so a deploy that lost `AUTH_JWT_SECRET` boots with the placeholder instead of refusing. Leave
   secrets required; keep `.default()` for settings that have a safe value.
+- **Mark every secret `meta({ secret: true })`.** The names alone do not say which values are
+  secret, and `./admin` shows what a `plain` namespace holds. See
+  [Describing the configuration](#-describing-the-configuration-to-an-administrator).
 - **Set `strict: true`.** A variable that starts with a declared namespace prefix but names no
   leaf (`AUTH_JWT_SECERT`) then fails the boot instead of being ignored. Read
   [Strict mode and shared prefixes](#strict-mode-and-shared-prefixes) before enabling it.
@@ -1251,6 +1411,9 @@ the application boots. A failed validation is observed through the event above, 
 the `onValidationError` hook.
 
 ## 🚫 What This Library Does NOT Do
+
+The `./admin` entry does not authenticate or authorize anyone, does not write the configuration, and does not
+describe a variable the schema does not declare.
 
 1. **Two-level namespace convention.** The path-inference utilities
    (`Path<T>`, `PathValue<T, P>`) target `namespace.leaf` schemas. Deeper

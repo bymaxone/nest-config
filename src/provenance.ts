@@ -14,6 +14,9 @@ import type { SourceBinding } from './source-mapping'
 /** The provenance of each configuration this module validated. */
 const registry = new WeakMap<object, ConfigProvenance>()
 
+/** The schema that validated each configuration. */
+const schemas = new WeakMap<object, object>()
+
 /**
  * Build the provenance of one validation.
  *
@@ -54,4 +57,24 @@ export function recordProvenance(config: object, provenance: ConfigProvenance): 
  */
 export function provenanceOf(config: unknown): ConfigProvenance | undefined {
   return weakMapGet(registry, config)
+}
+
+/**
+ * Remember which schema validated a configuration.
+ *
+ * @param config - The frozen configuration object.
+ * @param schema - The schema object that validated it.
+ */
+export function recordSchema(config: object, schema: object): void {
+  weakMapSet(schemas, config, schema)
+}
+
+/**
+ * The schema that validated a configuration.
+ *
+ * @param config - Any value.
+ * @returns The schema object, or undefined for an object that was not validated here.
+ */
+export function schemaOf(config: unknown): object | undefined {
+  return weakMapGet(schemas, config as object)
 }

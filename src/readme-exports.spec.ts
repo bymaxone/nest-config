@@ -4,15 +4,16 @@
  * Layer: unit.
  * Goal: `check:api` pins the declarations and `check:published` compiles the README's code
  * fences, but nothing asks whether a new export reached the README at all. This reads the
- * names out of `src/index.ts` and `src/testing/index.ts`, cross-checks the value names
+ * names out of `src/index.ts`, `src/testing/index.ts` and `src/admin/index.ts`, cross-checks the value names
  * against what the modules actually export at runtime so the parser cannot silently match
  * nothing, and asserts each name appears in the README's prose or tables as inline code.
- * Mocks: none. Reads README.md, src/index.ts and src/testing/index.ts.
+ * Mocks: none. Reads README.md and the three barrels.
  */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import * as admin from './admin'
 import * as library from './index'
 import * as testing from './testing'
 
@@ -53,11 +54,14 @@ function exportedNames(path: string, kind: 'value' | 'type'): ReadonlyArray<stri
 const rootValues = exportedNames('src/index.ts', 'value')
 const rootTypes = exportedNames('src/index.ts', 'type')
 const testingValues = exportedNames('src/testing/index.ts', 'value')
+const adminValues = exportedNames('src/admin/index.ts', 'value')
+const adminTypes = exportedNames('src/admin/index.ts', 'type')
 
 describe('README names every published export', () => {
   it('reads the same value names from the barrels that the modules export at runtime', () => {
     expect([...rootValues].sort()).toEqual(Object.keys(library).sort())
     expect([...testingValues].sort()).toEqual(Object.keys(testing).sort())
+    expect([...adminValues].sort()).toEqual(Object.keys(admin).sort())
   })
 
   it('reads the type names of the root barrel', () => {
@@ -65,10 +69,11 @@ describe('README names every published export', () => {
     expect(rootTypes.length).toBeGreaterThan(0)
   })
 
-  it.each([...rootValues, ...rootTypes, ...testingValues].map((name) => [name]))(
-    'names %s as inline code outside the fenced examples',
-    (name) => {
-      expect(inlineCode).toMatch(new RegExp(`\`[^\`\\n]*\\b${name}\\b[^\`\\n]*\``))
-    }
-  )
+  it.each(
+    [...rootValues, ...rootTypes, ...testingValues, ...adminValues, ...adminTypes].map((name) => [
+      name
+    ])
+  )('names %s as inline code outside the fenced examples', (name) => {
+    expect(inlineCode).toMatch(new RegExp(`\`[^\`\\n]*\\b${name}\\b[^\`\\n]*\``))
+  })
 })

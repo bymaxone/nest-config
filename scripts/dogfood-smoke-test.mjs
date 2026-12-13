@@ -48,7 +48,7 @@ if (TARBALL !== '') {
 }
 
 // The subpaths this package publishes, kept in sync with package.json "exports".
-const SUBPATHS = ['.', './testing', './internal']
+const SUBPATHS = ['.', './testing', './admin', './internal']
 
 // Named runtime exports each subpath must resolve to. Type-only exports are
 // erased in the emitted JS and so are intentionally absent here; the structural
@@ -66,6 +66,16 @@ const EXPECTED_EXPORTS = {
     'resolveSourceNames'
   ],
   './testing': ['createTestConfig', 'configTestingModule'],
+  './admin': [
+    'BymaxConfigAdminModule',
+    'ConfigDescriptionService',
+    'BYMAX_CONFIG_ADMIN_OPTIONS',
+    'hasSecretMarker',
+    'SECRET_NAME_MARKERS_ANYWHERE',
+    'SECRET_NAME_MARKERS_LAST',
+    'classifyLeaves',
+    'findUnclassifiedLeaves'
+  ],
   './internal': ['BymaxConfigModule', 'ConfigService', 'BYMAX_CONFIG', 'BymaxConfigValidationError']
 }
 

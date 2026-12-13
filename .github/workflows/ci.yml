@@ -144,7 +144,7 @@ jobs:
         # declarations. A missing artifact here indicates a tsup
         # misconfiguration that would ship a broken package to npm.
         run: |
-          for subpath in index internal/index testing/index; do
+          for subpath in index internal/index testing/index admin/index; do
             for ext in mjs d.ts; do
               if [ ! -f "dist/$subpath.$ext" ]; then
                 echo "Missing dist/$subpath.$ext"

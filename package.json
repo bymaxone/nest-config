@@ -29,6 +29,10 @@
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.mjs"
     },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.mjs"
+    },
     "./internal": {
       "types": "./dist/internal/index.d.ts",
       "default": "./dist/internal/index.mjs"
@@ -155,6 +159,9 @@
     "*": {
       "testing": [
         "./dist/testing/index.d.ts"
+      ],
+      "admin": [
+        "./dist/admin/index.d.ts"
       ],
       "internal": [
         "./dist/internal/index.d.ts"

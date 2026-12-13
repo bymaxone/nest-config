@@ -69,11 +69,11 @@ describe('resolveSourceNames on a chain of wrappers that is too deep', () => {
 })
 
 describe('a walk called without the validator in front of it', () => {
-  const leafAtTop = snapshotSchema(defineEnv({ app: z.string() } as never))
+  const leafAtTop = () => snapshotSchema(defineEnv({ app: z.string() } as never))
 
   it.each([
-    ['the unusable overrides', () => findUnusableEnvOverrides(leafAtTop)],
-    ['the coercing booleans', () => findCoercedBooleanLeaves(leafAtTop)]
+    ['the unusable overrides', () => findUnusableEnvOverrides(leafAtTop())],
+    ['the coercing booleans', () => findCoercedBooleanLeaves(leafAtTop())]
   ])('refuses a leaf placed where a namespace belongs: %s', (_name, walk) => {
     expect(walk).toThrow(BymaxConfigValidationError)
     expect(walk).toThrow('is not a namespace')

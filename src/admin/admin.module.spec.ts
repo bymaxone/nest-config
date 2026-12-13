@@ -191,10 +191,13 @@ describe('refusals at boot', () => {
     ])
   })
 
+  // Rows are built inside the test: a table evaluated while the file is collected runs the library
+  // outside any test, where a mutant that throws is a runtime error rather than a failed assertion.
   it.each([
-    ['a hand-written value', { app: { name: 'hand' } }],
-    ['a copy of a validated one', { ...createTestConfig(envSchema) }]
-  ])('refuses %s as BYMAX_CONFIG', async (_label, value) => {
+    ['a hand-written value', (): unknown => ({ app: { name: 'hand' } })],
+    ['a copy of a validated one', (): unknown => ({ ...createTestConfig(envSchema) })]
+  ])('refuses %s as BYMAX_CONFIG', async (_label, build) => {
+    const value = build()
     const builder = Test.createTestingModule({
       imports: [config(), BymaxConfigAdminModule.forRoot({ schema })]
     })

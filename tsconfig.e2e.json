@@ -7,7 +7,8 @@
     "paths": {
       "@bymax-one/nest-config": ["./dist/index.d.ts"],
       "@bymax-one/nest-config/internal": ["./dist/internal/index.d.ts"],
-      "@bymax-one/nest-config/testing": ["./dist/testing/index.d.ts"]
+      "@bymax-one/nest-config/testing": ["./dist/testing/index.d.ts"],
+      "@bymax-one/nest-config/admin": ["./dist/admin/index.d.ts"]
     }
   },
   "include": ["test/e2e/**/*"],

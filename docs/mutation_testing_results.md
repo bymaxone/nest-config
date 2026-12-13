@@ -115,9 +115,18 @@ mutants, so they carry no runtime mutant to score.
 
 ## Equivalent mutants
 
-`src/` holds no `// Stryker disable` directive, so no mutant is listed as equivalent.
+Four directives stand, all in `admin/secret-markers.ts`. Each names one mutator, and its line holds
+exactly one mutant of that mutator. Checked on 2026-12-13 by applying every mutant of the file by
+hand and running the specs of `src/admin`: these four survived, and no other.
 
-Entries that stood here were measured on 2026-11-24 by applying every mutant of the named
+| Line holding         | Mutator            | Replacement            | Why no result changes                                                                                  |
+| -------------------- | ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `const words … = []` | `ArrayDeclaration` | `["Stryker was here"]` | The element is not in upper case, so it ends with no marker and names no copy.                         |
+| `let joined = ''`    | `StringLiteral`    | `"Stryker was here!"`  | The text precedes the first word and holds no `_`, and a marker is searched with the `_` after a word. |
+| `let word = ''`      | `StringLiteral`    | `"Stryker was here!"`  | The text is put before the first word, and a marker matches the end of a word.                         |
+| `return … ?? ''`     | `StringLiteral`    | `"Stryker was here!"`  | Reached only when there is no word or every word names a copy, and the text ends with no marker.       |
+
+Entries that stood here before were measured on 2026-11-24 by applying every mutant of the named
 mutators by hand and running the specs of the file, and they did not hold. They were removed
 together with their directives:
 

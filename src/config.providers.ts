@@ -27,7 +27,7 @@ import type { BymaxConfigValidationError, ConfigIssue } from './errors'
 import { awaitHost } from './host-promise'
 import { bare, hasOption, readOption } from './option-read'
 import { assertNoPrototypeAccessors } from './prototype-accessors'
-import { buildProvenance, provenanceOf, recordProvenance } from './provenance'
+import { buildProvenance, provenanceOf, recordProvenance, recordSchema } from './provenance'
 import type { EnvOutput, EnvSchema, EnvShape } from './types'
 
 /** The stable event of the object message written when the validation fails. */
@@ -205,6 +205,7 @@ export function createValidatedConfig<TShape extends EnvShape>(
   // for the configuration.
   assertNoPrototypeAccessors('after the freeze')
   recordProvenance(frozen, validated.provenance)
+  recordSchema(frozen, read.schema)
   return frozen
 }
 

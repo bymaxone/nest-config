@@ -108,7 +108,7 @@ const SERVICE_METHODS = { get: true, getAll: true, has: true, toJSON: true } sat
 >
 
 /** The subpaths of `exports` that the README's table of entry points has to list. */
-const DOCUMENTED_SUBPATHS = ['.', './testing', './internal']
+const DOCUMENTED_SUBPATHS = ['.', './testing', './admin', './internal']
 
 /** The keys of `exports` that are no entry point of the code. */
 const NOT_ENTRY_POINTS = ['./package.json']

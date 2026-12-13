@@ -15,6 +15,15 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Added
+
+- `@bymax-one/nest-config/admin`: `BymaxConfigAdminModule` and `ConfigDescriptionService`, which describe the validated configuration for a platform administrator without its secrets; `classifyLeaves`, `findUnclassifiedLeaves`, `hasSecretMarker` and the marker lists, for an application's tests. A variable nothing classifies is masked, and a name carrying a secret marker is masked whatever is declared. The entry adds no controller and no guard, and the root entry does not import it. See **Describing the configuration to an administrator** in the README.
+
+  #### Apply to a derived backend
+  1. Nothing changes until the module is imported.
+  2. To use it, pass `BymaxConfigAdminModule.forRoot({ schema })` the same schema object given to `BymaxConfigModule`, and serve the service behind a platform-administrator guard.
+  3. Mark secrets `meta({ secret: true })` and declare `meta({ exposure })` for what may be shown.
+
 ## [1.5.0] - 2026-12-13
 
 ### Added

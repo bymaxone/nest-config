@@ -20,7 +20,8 @@ const config: Config = {
   moduleNameMapper: {
     '^@bymax-one/nest-config$': '<rootDir>/../../dist/index.mjs',
     '^@bymax-one/nest-config/internal$': '<rootDir>/../../dist/internal/index.mjs',
-    '^@bymax-one/nest-config/testing$': '<rootDir>/../../dist/testing/index.mjs'
+    '^@bymax-one/nest-config/testing$': '<rootDir>/../../dist/testing/index.mjs',
+    '^@bymax-one/nest-config/admin$': '<rootDir>/../../dist/admin/index.mjs'
   },
   transform: {
     '^.+\\.ts$': [

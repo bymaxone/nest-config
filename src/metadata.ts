@@ -29,7 +29,7 @@ import {
 } from './captured'
 import { BymaxConfigValidationError, ConfigErrorCode } from './errors'
 import type { ConfigIssue } from './errors'
-import { readOption } from './option-read'
+import { bare, readOption } from './option-read'
 import {
   assertContainerDepth,
   assertScanBudget,
@@ -415,7 +415,8 @@ function nodeEdgesNoted(scan: Scan, node: OverrideNode, own: boolean): Edge[] {
  * Read what a leaf declares, through its wrappers.
  *
  * @param leaf - The leaf schema.
- * @returns The usable `secret`, `exposure` and `description`, each only when declared.
+ * @returns The usable `secret`, `exposure` and `description`, each only when declared, on an object
+ * with no prototype, so an undeclared one reads as absent.
  * @throws {BymaxConfigValidationError} When the wrappers nest deeper than the depth limit.
  */
 export function readLeafMetadata(leaf: OverrideNode): LeafMetadata {
@@ -425,34 +426,35 @@ export function readLeafMetadata(leaf: OverrideNode): LeafMetadata {
   )
   const exposure = firstUsable(layers, exposureReader(LEAF_EXPOSURES))
   const description = firstUsable(layers, (meta) => textOf(meta, 'description'))
-  return {
+  return bare({
     ...(secret === undefined ? {} : { secret }),
     ...(exposure === undefined ? {} : { exposure }),
     ...(description === undefined ? {} : { description })
-  }
+  })
 }
 
 /**
  * Read what a namespace declares.
  *
  * @param namespace - The namespace as the resolvers read it.
- * @returns The usable `secret`, `exposure`, `title`, `description` and `group`, each only when declared.
+ * @returns The usable `secret`, `exposure`, `title`, `description` and `group`, each only when
+ * declared, on an object with no prototype.
  */
 export function readNamespaceMetadata(namespace: NamespaceView): NamespaceMetadata {
   const meta = namespace.meta()
-  if (meta === undefined) return {}
+  if (meta === undefined) return bare({})
   const secret = readOption(meta, 'secret') === true ? true : undefined
   const exposure = exposureReader(NAMESPACE_EXPOSURES)(meta)
   const title = textOf(meta, 'title')
   const description = textOf(meta, 'description')
   const group = textOf(meta, 'group')
-  return {
+  return bare({
     ...(secret === undefined ? {} : { secret }),
     ...(exposure === undefined ? {} : { exposure }),
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description }),
     ...(group === undefined ? {} : { group })
-  }
+  })
 }
 
 /**

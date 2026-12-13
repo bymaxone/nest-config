@@ -22,8 +22,12 @@ export { BymaxConfigModule } from '../config.module'
 export { ConfigService } from '../config.service'
 export { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS, BYMAX_CONFIG_PROVENANCE } from '../config.tokens'
 export type { ConfigProvenance } from '../config.tokens'
-export { provenanceOf } from '../provenance'
-export { readLeafMetadata, readNamespaceMetadata } from '../metadata'
+export { provenanceOf, schemaOf } from '../provenance'
+export { assertBuiltinsIntact } from '../builtins'
+export { assertBoolean } from '../config.providers'
+export { deepFreeze } from '../deep-freeze'
+export { bare, hasOption, readOption } from '../option-read'
+export { readLeafMetadata, readNamespaceMetadata, unusableMetadataIssues } from '../metadata'
 export type { LeafExposure, LeafMetadata, NamespaceExposure, NamespaceMetadata } from '../metadata'
 
 // The error the validation path throws. `createValidatedConfig` narrows on it
@@ -35,8 +39,8 @@ export type { ConfigIssue, ConfigIssueCode, ConfigValidationCode } from '../erro
 export { defineEnv } from '../define-env'
 export { createValidatedConfig } from '../config.providers'
 export { assertDistinctVariables, guarded, unusableOverrideIssues } from '../env-validator'
-export { assertNamespaces, resolveSourceNames } from '../source-mapping'
-export type { SourceBinding } from '../source-mapping'
+export { assertNamespaces, bindingsOf, resolveSourceNames, snapshotSchema } from '../source-mapping'
+export type { NamespaceView, SchemaView, SourceBinding } from '../source-mapping'
 
 // Contracts.
 export type { BymaxConfigModuleOptions } from '../config.options'

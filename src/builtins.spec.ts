@@ -590,34 +590,35 @@ describe('nothing is replaced', () => {
   })
 })
 
-describe.each(BASELINE.map((entry) => [entry.name, entry] as const))(
-  'with %s replaced by a proxy of itself',
-  (_name, entry) => {
-    it('is refused at every entry point with a count and nothing else', () => {
-      const config = createValidatedConfig({ schema, source: {} })
+// The names come from the list written above: a title built from a value under test is renamed by a
+// mutant of that value, and the merge of a sharded mutation run refuses the name.
+describe.each(EXPECTED.map((name) => [name]))('with %s replaced by a proxy of itself', (name) => {
+  it('is refused at every entry point with a count and nothing else', () => {
+    const entry = BASELINE.find((candidate) => candidate.name === name)
+    if (entry === undefined) throw new Error(`the list does not hold ${name}`)
+    const config = createValidatedConfig({ schema, source: {} })
 
-      withReplaced(entry.owner, entry.key, sameBehaviour(entry.owner, entry.key), () => {
-        for (const [, start] of ENTRIES) {
-          let failure: unknown
-          try {
-            start(config)
-          } catch (error) {
-            failure = error
-          }
-          expect(failure).toBeInstanceOf(BymaxConfigValidationError)
-          expect((failure as BymaxConfigValidationError).issues).toEqual([
-            {
-              path: '',
-              variable: '(runtime)',
-              code: ConfigErrorCode.INVALID,
-              message: '1 of the built-ins the library calls were replaced after it loaded'
-            }
-          ])
+    withReplaced(entry.owner, entry.key, sameBehaviour(entry.owner, entry.key), () => {
+      for (const [, start] of ENTRIES) {
+        let failure: unknown
+        try {
+          start(config)
+        } catch (error) {
+          failure = error
         }
-      })
+        expect(failure).toBeInstanceOf(BymaxConfigValidationError)
+        expect((failure as BymaxConfigValidationError).issues).toEqual([
+          {
+            path: '',
+            variable: '(runtime)',
+            code: ConfigErrorCode.INVALID,
+            message: '1 of the built-ins the library calls were replaced after it loaded'
+          }
+        ])
+      }
     })
-  }
-)
+  })
+})
 
 describe('Promise[Symbol.species] replaced by an accessor of the host', () => {
   it.each([

@@ -4,9 +4,10 @@
  * running, so a mutation run records a runtime error, outside the score, instead of a failed
  * assertion.
  *
- * The body of a test or a hook runs later, and so does a function that is only stored; a function
- * handed to anything else is read as running now. Calls are followed through the named functions
- * of the same file, not through the functions of another one.
+ * The body of a test or a hook runs later, and so does a function that is only stored. A function
+ * handed to anything else, written there or passed by its own name, is read as running now. Calls
+ * are followed through the functions of the same file that are declared by name or bound to a
+ * variable: not through methods, namespace members or the functions of another file.
  *
  * @layer tests
  */
@@ -94,10 +95,13 @@ function isDeferred(node: ts.Node): boolean {
 
 /** The library names a call runs: the one it starts from and the ones handed to it. */
 function namesRunBy(node: ts.CallExpression | ts.NewExpression, names: ReadonlySet<string>) {
-  const handed = Array.from(node.arguments ?? [], (argument) =>
-    ts.isIdentifier(argument) ? argument.text : ''
-  )
-  return [rootName(node.expression), ...handed].filter((name) => names.has(name))
+  const runner = rootName(node.expression)
+  const handed = RUNS_LATER.has(runner)
+    ? []
+    : Array.from(node.arguments ?? [], (argument) =>
+        ts.isIdentifier(argument) ? argument.text : ''
+      )
+  return [runner, ...handed].filter((name) => names.has(name))
 }
 
 /** Each library call a spec evaluates during collection, as `line name`. */
@@ -163,6 +167,8 @@ describe('what counts as running during collection', () => {
     ['a call inside a test', "it('a', () => build())"],
     ['a call inside a hook', 'beforeAll(() => build())'],
     ['a call inside a table test', "it.each([1])('a', () => build())"],
+    ['a helper handed to a hook', 'const setup = () => build()\nbeforeAll(setup)'],
+    ['a library function handed to a test', "it('a', build)"],
     ['a row built inside the test', "it.each([() => build()])('a', (make) => make())"],
     ['a helper that no one calls during collection', 'const make = () => build()']
   ])('allows %s', (_label, source) => {

@@ -12,30 +12,48 @@ import {
   SECRET_NAME_MARKERS_LAST
 } from './secret-markers'
 
-describe('hasSecretMarker', () => {
-  it.each(SECRET_NAME_MARKERS_ANYWHERE.map((marker) => [marker]))(
-    'matches %s first, in the middle and last',
-    (marker) => {
-      expect([
-        hasSecretMarker(`${marker}_X`),
-        hasSecretMarker(`A_${marker}_X`),
-        hasSecretMarker(`A_${marker}`),
-        hasSecretMarker(marker)
-      ]).toEqual([true, true, true, true])
-    }
-  )
+// Written out rather than read from the exported lists: a test title built from a value under test
+// is renamed by a mutant of that value, and the merge of a sharded mutation run refuses the name.
+const ANYWHERE = [
+  'SECRET',
+  'SECRETS',
+  'PASSWORD',
+  'PASSWORDS',
+  'PASSWD',
+  'PASS',
+  'PWD',
+  'PASSPHRASE',
+  'PEPPER',
+  'SALT',
+  'CREDENTIAL',
+  'CREDENTIALS',
+  'PRIVATE',
+  'AUTH',
+  'DSN',
+  'CONNECTION_STRING',
+  'CONNECTIONSTRING'
+]
 
-  it.each(SECRET_NAME_MARKERS_LAST.map((marker) => [marker]))(
-    'matches %s as the last token only',
-    (marker) => {
-      expect([
-        hasSecretMarker(`A_${marker}`),
-        hasSecretMarker(marker),
-        hasSecretMarker(`${marker}_A`),
-        hasSecretMarker(`A_${marker}_B`)
-      ]).toEqual([true, true, false, false])
-    }
-  )
+const LAST = ['KEY', 'KEYS', 'TOKEN', 'TOKENS']
+
+describe('hasSecretMarker', () => {
+  it.each(ANYWHERE)('matches %s first, in the middle and last', (marker) => {
+    expect([
+      hasSecretMarker(`${marker}_X`),
+      hasSecretMarker(`A_${marker}_X`),
+      hasSecretMarker(`A_${marker}`),
+      hasSecretMarker(marker)
+    ]).toEqual([true, true, true, true])
+  })
+
+  it.each(LAST)('matches %s as the last token only', (marker) => {
+    expect([
+      hasSecretMarker(`A_${marker}`),
+      hasSecretMarker(marker),
+      hasSecretMarker(`${marker}_A`),
+      hasSecretMarker(`A_${marker}_B`)
+    ]).toEqual([true, true, false, false])
+  })
 
   it.each([
     'JWT_SECRET',
@@ -116,6 +134,10 @@ describe('hasSecretMarker', () => {
     '__'
   ])('does not match %j, which ends no word with a marker that counts there', (name) => {
     expect(hasSecretMarker(name)).toBe(false)
+  })
+
+  it('exports exactly the markers tested here', () => {
+    expect([SECRET_NAME_MARKERS_ANYWHERE, SECRET_NAME_MARKERS_LAST]).toStrictEqual([ANYWHERE, LAST])
   })
 
   it('exports lists that cannot be changed', () => {

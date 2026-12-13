@@ -138,6 +138,27 @@ describe('a password with an unencoded query or fragment delimiter', () => {
   })
 })
 
+describe('a URL whose query or password puts an @ past the host', () => {
+  /** Without userinfo, an `@` in the query and a token after it. */
+  const atInQuery = 'http://h?x=a@b&token=S'
+  /** An unencoded `/` in a password. */
+  const slashInPassword = dsn('http', '//u:pa/ss@h/db')
+
+  it.each([
+    ['APP_TARGET', atInQuery],
+    ['APP_TEXT', atInQuery],
+    ['APP_LIST', atInQuery],
+    ['APP_TARGET', slashInPassword],
+    ['APP_TEXT', slashInPassword],
+    ['APP_LIST', slashInPassword]
+  ])('masks %s holding %j and shows none of it', async (name, value) => {
+    const described = await of(name, value)
+
+    expect(described).toMatchObject({ state: 'masked', maskedReason: 'credentials' })
+    expect(JSON.stringify(described)).not.toMatch(/token=S|pa\/ss/)
+  })
+})
+
 /** A split password whose `@` sits in a segment that parsing removes. */
 const dotSegment = 'https://admin:9876/pw@db.internal/..'
 

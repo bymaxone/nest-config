@@ -117,7 +117,7 @@ mutants, so they carry no runtime mutant to score.
 
 Four directives stand, all in `admin/secret-markers.ts`. Each names one mutator, and its line holds
 exactly one mutant of that mutator. Checked on 2026-12-13 by applying every mutant of the file by
-hand and running the specs of `src/admin`: these four survived, and no other. The last three rest
+hand and running the specs of `src/admin`: these four survived, and no other. They rest
 on the marker and copy-word tables, so `secret-markers.spec.ts` fails under
 "what the equivalent mutants rest on" when a marker or a copy word stops being upper case, or a
 last-word marker ends a copy word.

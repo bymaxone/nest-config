@@ -32,3 +32,29 @@ export const BYMAX_CONFIG_OPTIONS = Symbol('BYMAX_CONFIG_OPTIONS')
  * ```
  */
 export const BYMAX_CONFIG = Symbol('BYMAX_CONFIG')
+
+/**
+ * Injection token for the provenance of the validated configuration: which declared variables the
+ * source supplied. It is provided and exported by `BymaxConfigModule` beside {@link BYMAX_CONFIG}.
+ *
+ * The record holds variable names only: never a value, and never the name of a variable the schema
+ * does not declare.
+ *
+ * @example
+ * ```typescript
+ * constructor(@Inject(BYMAX_CONFIG_PROVENANCE) provenance: ConfigProvenance) {}
+ * ```
+ */
+export const BYMAX_CONFIG_PROVENANCE = Symbol('BYMAX_CONFIG_PROVENANCE')
+
+/**
+ * Which declared variables the source supplied when the configuration was validated.
+ *
+ * Both sets are read-only and hold names, never values.
+ */
+export interface ConfigProvenance {
+  /** Declared variables the source held as a non-empty string. Names only. */
+  readonly supplied: ReadonlySet<string>
+  /** Every variable the schema declares, supplied or not. Names only. */
+  readonly declared: ReadonlySet<string>
+}

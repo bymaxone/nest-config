@@ -20,7 +20,11 @@
 // identity-sensitive.
 export { BymaxConfigModule } from '../config.module'
 export { ConfigService } from '../config.service'
-export { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS } from '../config.tokens'
+export { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS, BYMAX_CONFIG_PROVENANCE } from '../config.tokens'
+export type { ConfigProvenance } from '../config.tokens'
+export { provenanceOf } from '../provenance'
+export { readLeafMetadata, readNamespaceMetadata } from '../metadata'
+export type { LeafExposure, LeafMetadata, NamespaceExposure, NamespaceMetadata } from '../metadata'
 
 // The error the validation path throws. `createValidatedConfig` narrows on it
 // with `instanceof`, so a second copy would make the narrowing silently fail.

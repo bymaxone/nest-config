@@ -2,8 +2,11 @@
  * @fileoverview Refuses a spec that runs the library while Jest collects it: at the top level, in a
  * `describe` body or in an `.each` table. A mutant that throws there stops the whole suite from
  * running, so a mutation run records a runtime error, outside the score, instead of a failed
- * assertion. Calls are followed through the helpers declared in the same file, not through the
- * helpers of another one.
+ * assertion.
+ *
+ * The body of a test or a hook runs later, and so does a function that is only stored; a function
+ * handed to anything else is read as running now. Calls are followed through the named functions
+ * of the same file, not through the functions of another one.
  *
  * @layer tests
  */
@@ -17,7 +20,7 @@ const ROOT = resolve(__dirname, '..')
 const COMPOSES_ONLY = new Set(['defineEnv'])
 
 /** A specifier that points into this library. */
-const LIBRARY = /^(\.\.?\/|@bymax-one\/nest-config)/
+const LIBRARY = /^(\.\.?(\/|$)|@bymax-one\/nest-config)/
 
 /** A sibling module that holds no code of the library. */
 const DATA_ONLY = /\.(data|types)$/
@@ -52,23 +55,49 @@ function mentions(node: ts.Node, names: ReadonlySet<string>): boolean {
   return ts.forEachChild(node, (child) => mentions(child, names) || undefined) ?? false
 }
 
-/** Adds the file's own helpers whose body reaches one of the names, in declaration order. */
+/** The functions whose callback Jest runs after collection. */
+const RUNS_LATER = new Set(['it', 'test', 'xit', 'fit', 'xtest'])
+for (const hook of ['beforeAll', 'beforeEach', 'afterAll', 'afterEach']) RUNS_LATER.add(hook)
+
+/** The name a function is bound to, when it has one. */
+function boundName(node: ts.Node): string | undefined {
+  if (ts.isFunctionDeclaration(node)) return node.name?.text
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return undefined
+  const { parent } = node
+  return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)
+    ? parent.name.text
+    : undefined
+}
+
+/** Adds every named function of the file that reaches one of the names, until none is left. */
 function addHelpers(file: ts.SourceFile, names: Set<string>): void {
-  for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
-      if (mentions(statement.body, names)) names.add(statement.name.text)
-    }
-    if (!ts.isVariableStatement(statement)) continue
-    for (const { name, initializer } of statement.declarationList.declarations) {
-      if (!initializer || !ts.isArrowFunction(initializer)) continue
-      if (mentions(initializer.body, names)) names.add(name.getText(file))
-    }
+  let size = -1
+  const visit = (node: ts.Node): void => {
+    const name = boundName(node)
+    if (name !== undefined && mentions(node, names)) names.add(name)
+    ts.forEachChild(node, visit)
+  }
+  while (size !== names.size) {
+    size = names.size
+    visit(file)
   }
 }
 
-/** Whether a function is the body of a `describe`, which Jest runs during collection. */
-function isDescribeBody(node: ts.Node): boolean {
-  return ts.isCallExpression(node.parent) && rootName(node.parent.expression) === 'describe'
+/** Whether the body of a function is left unread: it runs later, or it is only stored. */
+function isDeferred(node: ts.Node): boolean {
+  let value = node
+  while (ts.isParenthesizedExpression(value.parent)) value = value.parent
+  const { parent } = value
+  if (!ts.isCallExpression(parent) && !ts.isNewExpression(parent)) return true
+  return RUNS_LATER.has(rootName(parent.expression))
+}
+
+/** The library names a call runs: the one it starts from and the ones handed to it. */
+function namesRunBy(node: ts.CallExpression | ts.NewExpression, names: ReadonlySet<string>) {
+  const handed = Array.from(node.arguments ?? [], (argument) =>
+    ts.isIdentifier(argument) ? argument.text : ''
+  )
+  return [rootName(node.expression), ...handed].filter((name) => names.has(name))
 }
 
 /** Each library call a spec evaluates during collection, as `line name`. */
@@ -78,11 +107,10 @@ function collectionCalls(source: string): string[] {
   addHelpers(file, names)
   const found: string[] = []
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) && !isDescribeBody(node)) return
+    if (ts.isFunctionLike(node) && isDeferred(node)) return
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      const name = rootName(node.expression)
       const { line } = file.getLineAndCharacterOfPosition(node.getStart(file))
-      if (names.has(name)) found.push(`${String(line + 1)} ${name}`)
+      for (const name of namesRunBy(node, names)) found.push(`${String(line + 1)} ${name}`)
     }
     ts.forEachChild(node, visit)
   }
@@ -106,14 +134,35 @@ describe('what counts as running during collection', () => {
     ['a call in an each table', "it.each([build()])('a', (value) => value)", ['2 build']],
     ['a constructor', 'const value = new build()', ['2 build']],
     ['a helper of the file', 'const make = () => build()\nconst value = make()', ['3 make']],
-    ['a declared helper', 'function make() { return build() }\nmake()', ['3 make']]
+    ['a declared helper', 'function make() { return build() }\nmake()', ['3 make']],
+    ['a function expression', 'const make = function () { build() }\nmake()', ['3 make']],
+    [
+      'a helper of a describe body',
+      "describe('a', () => {\n  const make = () => build()\n  make()\n})",
+      ['4 make']
+    ],
+    [
+      'a helper that calls one declared after it',
+      'const outer = () => inner()\nconst inner = () => build()\nouter()',
+      ['4 outer']
+    ],
+    ['a mapped table', "it.each([1].map(() => build()))('a', (value) => value)", ['2 build']],
+    ['a generated describe', "[1].forEach(() => describe('a', () => build()))", ['2 build']],
+    ['a skipped describe', "xdescribe('a', () => build())", ['2 build']],
+    ['a function that calls itself at once', ';(() => build())()', ['2 build']],
+    ['a library function handed over', '[1].map(build)', ['2 build']]
   ])('reports %s', (_label, source, expected) => {
     expect(collectionCalls(IMPORT + source)).toEqual(expected)
+  })
+
+  it.each(['..', '.'])("reports a call imported from '%s'", (from) => {
+    expect(collectionCalls(`import { build } from '${from}'\nbuild()`)).toEqual(['2 build'])
   })
 
   it.each([
     ['a call inside a test', "it('a', () => build())"],
     ['a call inside a hook', 'beforeAll(() => build())'],
+    ['a call inside a table test', "it.each([1])('a', () => build())"],
     ['a row built inside the test', "it.each([() => build()])('a', (make) => make())"],
     ['a helper that no one calls during collection', 'const make = () => build()']
   ])('allows %s', (_label, source) => {

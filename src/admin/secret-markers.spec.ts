@@ -50,6 +50,22 @@ describe('hasSecretMarker', () => {
     expect(hasSecretMarker(name)).toBe(true)
   })
 
+  it.each(['A', ''])(
+    'reads no character planted past the end of a name, such as "%s"',
+    (planted) => {
+      const name = 'API_KEY'
+      const past = [name.length, name.length + 1]
+      for (const index of past) {
+        Object.defineProperty(Object.prototype, index, { configurable: true, value: planted })
+      }
+      try {
+        expect(hasSecretMarker(name)).toBe(true)
+      } finally {
+        for (const index of past) Reflect.deleteProperty(Object.prototype, index)
+      }
+    }
+  )
+
   it.each(['API_KEYS_ENABLED', 'STORAGE_ACCESS_KEY_ID', 'ACCESS_TOKEN_TTL_SECONDS', 'KEY_PREFIX'])(
     'does not match %s',
     (name) => {

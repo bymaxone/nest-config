@@ -4,7 +4,7 @@
  * @layer Utility
  */
 
-import { append, endsWith, includes, indexOf, upper } from './captured'
+import { append, endsWith, includes, indexOf, ownValue, upper } from './captured'
 
 /** Markers of a secret wherever they end a word of a variable name. */
 export const SECRET_NAME_MARKERS_ANYWHERE: readonly string[] = Object.freeze([
@@ -62,16 +62,19 @@ function unnumbered(word: string): string {
  * and digits, each without the digits it ends with. A run of digits alone is no word.
  */
 function wordsOf(name: string): { readonly words: string[]; readonly joined: string } {
-  const text = upper(name)
-  // Stryker disable next-line ArrayDeclaration: an element added here is lower case, so it holds no marker, and only the last word that names no copy is read by position.
+  // The space ends the last word inside the loop. A read past the end of a string would be answered
+  // by whatever `Object.prototype` holds at that index.
+  const text = `${upper(name)} `
+  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy is read by position.
   const words: string[] = []
   // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
   let joined = ''
   // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
   let word = ''
-  // One past the end reads no character, which ends the last word.
-  for (let at = 0; at <= text.length; at += 1) {
-    const character = text[at] as string
+  let at = 0
+  let left = text.length
+  while (left--) {
+    const character = text[at++] as string
     if (indexOf(WORD_CHARACTERS, character) !== -1) {
       word += character
     } else {
@@ -86,12 +89,12 @@ function wordsOf(name: string): { readonly words: string[]; readonly joined: str
   return { words, joined }
 }
 
-/** The word the last-word markers are compared with: the last that names no copy, or else the first. */
+/** The word the last-word markers are compared with: the last that names no copy, or else none. */
 function stemOf(words: readonly string[]): string {
   let end = words.length
-  while (includes(COPY_WORDS, words[end - 1] as string)) end -= 1
+  while (includes(COPY_WORDS, ownValue(words, end - 1) as string)) end -= 1
   // Stryker disable next-line StringLiteral: reached only when every word names a copy or none is left, and no marker ends the text put here.
-  return words[end - 1] ?? ''
+  return (ownValue(words, end - 1) as string | undefined) ?? ''
 }
 
 /**

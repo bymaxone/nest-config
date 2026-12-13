@@ -36,7 +36,13 @@ export const SECRET_NAME_MARKERS_LAST: readonly string[] = Object.freeze([
 ])
 
 /** Words that say which copy of a value a name holds, so the word before them ends the name. */
-const COPY_WORDS: readonly string[] = Object.freeze(['CURRENT', 'PREVIOUS', 'NEXT', 'OLD', 'NEW'])
+export const COPY_WORDS: readonly string[] = Object.freeze([
+  'CURRENT',
+  'PREVIOUS',
+  'NEXT',
+  'OLD',
+  'NEW'
+])
 
 const DIGITS = '0123456789'
 const WORD_CHARACTERS = `ABCDEFGHIJKLMNOPQRSTUVWXYZ${DIGITS}`
@@ -65,11 +71,11 @@ function wordsOf(name: string): { readonly words: string[]; readonly joined: str
   // The space ends the last word inside the loop. A read past the end of a string would be answered
   // by whatever `Object.prototype` holds at that index.
   const text = `${upper(name)} `
-  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy is read by position.
+  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy is read by position. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   const words: string[] = []
-  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
+  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   let joined = ''
-  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word.
+  // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   let word = ''
   let at = 0
   let left = text.length
@@ -93,7 +99,7 @@ function wordsOf(name: string): { readonly words: string[]; readonly joined: str
 function stemOf(words: readonly string[]): string {
   let end = words.length
   while (includes(COPY_WORDS, ownValue(words, end - 1) as string)) end -= 1
-  // Stryker disable next-line StringLiteral: reached only when every word names a copy or none is left, and no marker ends the text put here.
+  // Stryker disable next-line StringLiteral: reached only when every word names a copy or none is left, and no marker ends the text put here. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   return (ownValue(words, end - 1) as string | undefined) ?? ''
 }
 

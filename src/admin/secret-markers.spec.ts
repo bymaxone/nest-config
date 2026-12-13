@@ -7,6 +7,7 @@
  */
 
 import {
+  COPY_WORDS,
   hasSecretMarker,
   SECRET_NAME_MARKERS_ANYWHERE,
   SECRET_NAME_MARKERS_LAST
@@ -162,4 +163,23 @@ describe('copy words and digits', () => {
       expect(hasSecretMarker(name)).toBe(false)
     }
   )
+})
+
+// The `Stryker disable` directives of secret-markers.ts call four mutants equivalent. Each puts
+// mixed-case text ending in no upper-case letter where a word is read, which holds only while these
+// tables look like this.
+describe('what the equivalent mutants rest on', () => {
+  it('writes every marker and copy word in upper case, so none matches the text a mutant adds', () => {
+    const words = [...SECRET_NAME_MARKERS_ANYWHERE, ...SECRET_NAME_MARKERS_LAST, ...COPY_WORDS]
+
+    expect(words.filter((word) => !/^[A-Z]+(_[A-Z]+)*$/.test(word))).toEqual([])
+  })
+
+  it('ends no copy word with a last-word marker, so a prefixed copy word stays unmarked', () => {
+    const marked = COPY_WORDS.filter((copy) =>
+      SECRET_NAME_MARKERS_LAST.some((marker) => copy.endsWith(marker))
+    )
+
+    expect(marked).toEqual([])
+  })
 })

@@ -663,7 +663,7 @@ A member that does not apply is absent, not `undefined`. The length of a secret 
 
 - **`url`** holds `protocol`, `host` (the host name alone), `port` (`null` when none, or the scheme's default) and
   `pathname` (`''` when there is none beyond `/`). Userinfo, query and fragment are dropped. A value that does not
-  parse, or whose host or path holds `@` or `;`, is masked as `'credentials'`.
+  parse, whose host or path holds `;`, or whose path, query or fragment holds `@`, is masked as `'credentials'`.
 - **A `plain` string that parses as a URL with a username or password** is shown in the `url` form. Any other string
   holding `//` with an `@` after it is masked as `'credentials'`, and in a list an item of either kind masks the whole list. **A URL whose
   only secret is in its query, with no userinfo, is shown whole under `plain`**: declare such a leaf `url`.

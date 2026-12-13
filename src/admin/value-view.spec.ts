@@ -113,6 +113,21 @@ describe('a url leaf', () => {
   })
 })
 
+describe('a password with an unencoded query or fragment delimiter', () => {
+  it.each([
+    ['APP_TARGET', 'redis://admin:9876?tail@cache.internal:6379'],
+    ['APP_TARGET', 'redis://admin:9876#tail@cache.internal:6379'],
+    ['APP_TARGET', 'https://token?tail@api.example.test'],
+    ['APP_TEXT', 'postgres://user:p@hunter2?x@db.internal/app'],
+    ['APP_TEXT', 'postgres://user:p@hunter2#x@db.internal/app']
+  ])('masks %s holding %j', async (name, value) => {
+    const described = await of(name, value)
+
+    expect(described).toMatchObject({ state: 'masked', maskedReason: 'credentials' })
+    expect(described).not.toHaveProperty('url')
+  })
+})
+
 describe('a plain leaf', () => {
   it('shows a URL that carries userinfo in the url form', async () => {
     expect(await of('APP_TEXT', 'redis://:hunter22@cache:6379/0')).toMatchObject({

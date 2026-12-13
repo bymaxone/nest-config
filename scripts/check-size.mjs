@@ -31,8 +31,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //   - The internal subpath measures 14.63 KiB brotli (14979 bytes): the engine below plus the schema record and
 //     the exports the admin subpath imports. The budget, 15009 bytes (14.66 KiB), is that measurement plus 30
 //     bytes.
-//   - The admin subpath measures 4.11 KiB brotli (4207 bytes): the module, the service, the classification, the
-//     value forms and the built-ins they take at load. The budget, 4237 bytes (4.14 KiB), is that measurement
+//   - The admin subpath measures 4.18 KiB brotli (4278 bytes): the module, the service, the classification, the
+//     value forms and the built-ins they take at load. The budget, 4308 bytes (4.21 KiB), is that measurement
 //     plus 30 bytes.
 //   - The internal subpath measures 14.58 KiB brotli (14925 bytes): the engine below plus the metadata walk
 //     (secret and exposure refusal over the memoised schema graph, `Map` and `Set` entries included), the
@@ -137,7 +137,7 @@ const BUDGETS = [
   { name: 'root (schema, module, service)', path: 'dist/index.mjs', brotli: 5.25 * 1024 },
   { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 15009 },
   { name: 'testing (test doubles)', path: 'dist/testing/index.mjs', brotli: 7 * 1024 },
-  { name: 'admin (configuration description)', path: 'dist/admin/index.mjs', brotli: 4237 }
+  { name: 'admin (configuration description)', path: 'dist/admin/index.mjs', brotli: 4308 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

@@ -47,14 +47,24 @@ function holdsCredentialShape(text: string): boolean {
 }
 
 /**
- * The URL form. A host or path that holds `@` or `;` is masked: it is where an unencoded password or a
- * connection-string parameter ends up when the parser does not see it as userinfo.
+ * Whether a part of a parsed URL holds what userinfo or a connection string would. An unencoded `/`, `?`
+ * or `#` in a password ends the authority early, leaving the `@` in the path, query or fragment and
+ * the text before it read as host and port.
  */
+function holdsStrayCredential({ hostname, pathname, search, hash }: ParsedUrl): boolean {
+  return (
+    indexOf(hostname, ';') !== -1 ||
+    indexOf(pathname, ';') !== -1 ||
+    indexOf(pathname, '@') !== -1 ||
+    indexOf(search, '@') !== -1 ||
+    indexOf(hash, '@') !== -1
+  )
+}
+
+/** The URL form, or masked when a part outside the userinfo may hold a credential. */
 function urlForm(url: ParsedUrl): ValueView {
+  if (holdsStrayCredential(url)) return CREDENTIALS
   const { protocol, hostname, port, pathname } = url
-  const exposed =
-    indexOf(hostname, ';') !== -1 || indexOf(pathname, '@') !== -1 || indexOf(pathname, ';') !== -1
-  if (exposed) return CREDENTIALS
   return {
     state: 'url',
     url: { protocol, host: hostname, port, pathname: pathname === '/' ? '' : pathname }

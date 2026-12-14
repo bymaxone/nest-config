@@ -722,10 +722,9 @@ without such a host the provider does nothing.
 | -------- | ------------------------------------------------------ | ---------------------------------------- | ------ |
 | `config` | The application's configuration is validated by schema | Whenever `BymaxConfigModule` is wired in | No     |
 
-The contribution carries the name, these two flags, and this package's name and version. It never carries a
-configuration value, a variable name or a path of your schema. Registering the module more than once still
-contributes once. A host gives the first segment of a name to one contributor, so a contributor of yours
-that claims `config`, or a name under `config.`, fails its boot: name your own under `app.`.
+The contribution never carries a configuration value, a variable name or a path of your schema.
+Registering the module more than once still contributes once. A host gives `config` to one contributor, so
+a contributor of yours that claims it, or a name under `config.`, fails its boot: name your own under `app.`.
 
 ## 🏗️ Architecture
 

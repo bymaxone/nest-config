@@ -24,7 +24,7 @@ as the GitHub Release body, so each released version needs a matching
 
   #### Apply to a derived backend
   1. If a contributor of your own claims `config`, or a name under `config.`, rename it under `app.`: a host
-     that collects capabilities refuses two contributors of one first segment, and the boot fails.
+     that collects capabilities refuses a second contributor of `config`, and the boot fails.
 
 ### Changed
 

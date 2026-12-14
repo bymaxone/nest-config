@@ -144,8 +144,8 @@ next-line` directive carrying its reason, and `docs/mutation_testing_results.md`
 
    Two checks protect the number itself. `check:test-titles` fails when a test
    title is built from a value of a mutated file: a mutant changes the title, and
-   the tests recorded for it are no longer selected. The full run fails above a
-   ceiling of `RuntimeError` mutants, which the score leaves out
+   the tests recorded for it are no longer selected. The `Mutation (full)` workflow
+   fails above a ceiling of `RuntimeError` mutants, which the score leaves out
    (`scripts/check-runtime-errors.mjs` holds the number and the run it comes from).
 
 2. **Confirm the version.** `package.json` `version` and the top dated

@@ -76,7 +76,11 @@ const refused = {
   'a name destructured from an imported value':
     'const [first] = MARKERS\nit(`keeps ${first}`, () => {})',
   'a member of a namespace import':
-    "import * as lists from './lists'\nit('keeps ' + lists.MARKERS[0], () => {})"
+    "import * as lists from './lists'\nit('keeps ' + lists.MARKERS[0], () => {})",
+  'a map that declares the tests': 'MARKERS.map((m) => it(`keeps ${m}`, () => {}))',
+  'a flatMap that declares the tests': 'MARKERS.flatMap((m) => it(`keeps ${m}`, () => {}))',
+  'a for...in over an imported object':
+    'for (const key in BASELINE[0]) {\n  it(`keeps ${key}`, () => {})\n}'
 }
 
 for (const [name, body] of Object.entries(refused)) {

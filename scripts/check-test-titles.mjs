@@ -12,10 +12,12 @@
  * by an expression is read whole. A file counts as mutated when the `mutate` globs of
  * `stryker.config.json` select it, or when it re-exports one that does.
  *
- * The limit: the reading is static and follows declarations within one spec. These are not followed:
- * a value laundered through a helper file or returned by a `require`; one assigned or pushed after
- * the declaration; one returned by a function stored in an array or property, even when a title
- * calls it; and one handed to the parameter of a `.each` callback and printed by a nested title.
+ * The limit: the reading is static and stays within one spec. A title or a table is read for the
+ * imported names themselves and for what takes a value from them in one of these forms: a `const`,
+ * `let` or `var` initializer, destructured or not; a function declaration; the variable of a
+ * `for...of` or `for...in`; and the first parameter of a `forEach`, `map` or `flatMap` callback.
+ * No other route is followed, such as a helper file, a later assignment, a function stored in an
+ * array or property, or the parameter of an `.each` callback.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */
@@ -27,6 +29,8 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 const SELF_NAME = '@bymax-one/nest-config'
+/** The array methods whose callback takes an element as its first parameter. */
+const ITERATORS = new Set(['forEach', 'map', 'flatMap'])
 const TEST_FUNCTIONS = new Set(['it', 'test', 'describe', 'fit', 'xit', 'xtest', 'xdescribe'])
 /** A conversion that prints the next argument of a row; `%%` and `%#` print none. */
 const CONVERSION_RE = /%%|%[psdifjo]/g
@@ -212,7 +216,7 @@ function bind(name, scope) {
   else name.elements.forEach((element) => element.name && bind(element.name, scope))
 }
 
-/** Binds what a node declares from a tainted value: a constant, a function, a loop variable, a `forEach` parameter. */
+/** Binds what a node declares from a tainted value: a constant, a function, a loop variable, a callback parameter. */
 function spread(node, scope) {
   if (ts.isVariableDeclaration(node) && node.initializer) {
     if (ts.isIdentifier(node.name)) {
@@ -223,13 +227,16 @@ function spread(node, scope) {
   if (ts.isFunctionDeclaration(node) && node.name && node.body) {
     if (reads(node.body, scope) !== undefined) bind(node.name, scope)
   }
-  if (ts.isForOfStatement(node) && reads(node.expression, scope) !== undefined) {
+  if (
+    (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+    reads(node.expression, scope) !== undefined
+  ) {
     node.initializer.declarations?.forEach((declaration) => bind(declaration.name, scope))
   }
   if (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === 'forEach' &&
+    ITERATORS.has(node.expression.name.text) &&
     reads(node.expression.expression, scope) !== undefined
   ) {
     const parameter = node.arguments[0]?.parameters?.[0]

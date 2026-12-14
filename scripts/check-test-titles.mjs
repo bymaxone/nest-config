@@ -12,8 +12,8 @@
  * `stryker.config.json` select it, or when it re-exports one that does.
  *
  * The limit: the reading is static and follows names within one spec. A value laundered through a
- * helper file, returned by a `require`, or handed to the parameter of a `.each` callback and printed
- * by a nested title, is not followed.
+ * helper file, returned by a `require`, pushed into a local array, or handed to the parameter of a
+ * `.each` callback and printed by a nested title, is not followed.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */
@@ -98,9 +98,19 @@ function isPropertyName(node) {
   )
 }
 
-/** The first tainted name an expression reads, leaving function bodies out. */
+/**
+ * Tells whether a node is a function kept as data, such as a thunk in a table: nothing calls it to
+ * build a title.
+ */
+function isStoredFunction(node) {
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return false
+  const { parent } = node
+  return ts.isArrayLiteralExpression(parent) || ts.isPropertyAssignment(parent)
+}
+
+/** The first tainted name an expression reads, in the functions it calls or declares too. */
 function reads(node, tainted) {
-  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return undefined
+  if (isStoredFunction(node)) return undefined
   if (ts.isIdentifier(node) && tainted.has(node.text) && !isPropertyName(node)) return node.text
   return ts.forEachChild(node, (child) => reads(child, tainted))
 }
@@ -128,7 +138,7 @@ function printedCells(row, { printed, keys }) {
   }
   if (!ts.isObjectLiteralExpression(row) || printed > 0) return [row]
   return row.properties.filter(
-    (property) => property.name === undefined || keys.has(property.name.getText())
+    ({ name }) => name === undefined || keys.has(name.text ?? name.getText())
   )
 }
 
@@ -139,12 +149,25 @@ function placeholders(title) {
   return { printed, keys }
 }
 
+/** The tainted name a tagged-template table puts into a title naming the columns `keys`. */
+function templateReads(table, keys, tainted) {
+  if (!ts.isTemplateExpression(table)) return undefined
+  const columns = table.head.text
+    .trim()
+    .split('|')
+    .map((column) => column.trim())
+  for (const [index, { expression }] of table.templateSpans.entries()) {
+    const name = keys.has(columns[index % columns.length]) && reads(expression, tainted)
+    if (name) return name
+  }
+  return undefined
+}
+
 /** The tainted name that a table puts into its title, or `undefined`. */
 function tableReads(table, title, tainted, constants) {
   const wanted = placeholders(title.getText())
   if (wanted.printed === 0 && wanted.keys.size === 0) return undefined
-  // A tagged template is a table whose every substitution is a cell.
-  if (ts.isTemplateLiteral(table)) return reads(table, tainted)
+  if (ts.isTemplateLiteral(table)) return templateReads(table, wanted.keys, tainted)
   const expression = tableExpression(table, constants)
   if (!ts.isArrayLiteralExpression(expression)) return reads(expression, tainted)
   for (const row of expression.elements) {
@@ -179,18 +202,23 @@ function testCall(node) {
   return { title: node.arguments[0], table }
 }
 
-/** Adds the names a node binds to a tainted value: a constant, a loop variable, a callback's first parameter. */
+/** Marks every name a binding pattern declares. */
+function bind(name, tainted) {
+  if (ts.isIdentifier(name)) tainted.add(name.text)
+  else name.elements.forEach((element) => element.name && bind(element.name, tainted))
+}
+
+/** Adds the names a node binds to a tainted value: a constant, a function, a loop variable, a `forEach` parameter. */
 function spread(node, tainted, constants) {
-  const bind = (name) => {
-    if (ts.isIdentifier(name)) tainted.add(name.text)
-    else name.elements.forEach((element) => element.name && bind(element.name))
-  }
   if (ts.isVariableDeclaration(node) && node.initializer) {
     if (ts.isIdentifier(node.name)) constants.set(node.name.text, node.initializer)
-    if (reads(node.initializer, tainted) !== undefined) bind(node.name)
+    if (reads(node.initializer, tainted) !== undefined) bind(node.name, tainted)
+  }
+  if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+    if (reads(node.body, tainted) !== undefined) bind(node.name, tainted)
   }
   if (ts.isForOfStatement(node) && reads(node.expression, tainted) !== undefined) {
-    node.initializer.declarations?.forEach((declaration) => bind(declaration.name))
+    node.initializer.declarations?.forEach((declaration) => bind(declaration.name, tainted))
   }
   if (
     ts.isCallExpression(node) &&
@@ -199,18 +227,35 @@ function spread(node, tainted, constants) {
     reads(node.expression.expression, tainted) !== undefined
   ) {
     const parameter = node.arguments[0]?.parameters?.[0]
-    if (parameter) bind(parameter.name)
+    if (parameter) bind(parameter.name, tainted)
   }
+}
+
+/** Runs `visit` over every node under `node`, itself included. */
+function walk(node, visit) {
+  visit(node)
+  ts.forEachChild(node, (child) => walk(child, visit))
+}
+
+/** The names of `source` that carry a mutated value, and the initializers of its constants. */
+function bindings(source) {
+  const tainted = importedNames(source)
+  const constants = new Map()
+  let known
+  // Repeated until nothing is added: a declaration may stand below the one that reads it.
+  do {
+    known = tainted.size
+    walk(source, (node) => spread(node, tainted, constants))
+  } while (tainted.size > known)
+  return { tainted, constants }
 }
 
 /** Every title of one spec that carries a value of a mutated file. */
 function inspect(path) {
   const source = parse(path)
-  const tainted = importedNames(source)
-  const constants = new Map()
+  const { tainted, constants } = bindings(source)
   const found = []
-  const visit = (node) => {
-    spread(node, tainted, constants)
+  walk(source, (node) => {
     const call = testCall(node)
     if (call) {
       const name =
@@ -219,9 +264,7 @@ function inspect(path) {
       const { line } = source.getLineAndCharacterOfPosition(call.title.getStart())
       if (name !== undefined) found.push({ file: relative(root, path), line: line + 1, name })
     }
-    ts.forEachChild(node, visit)
-  }
-  visit(source)
+  })
   return found
 }
 

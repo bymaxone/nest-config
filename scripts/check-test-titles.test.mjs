@@ -59,7 +59,16 @@ const refused = {
   'a modifier chain': "it.only.each(MARKERS)('keeps %s', () => {})",
   'a loop over an imported list': 'for (const m of MARKERS) {\n  it(`keeps ${m}`, () => {})\n}',
   'a forEach over an imported list': 'MARKERS.forEach((m) => {\n  it(`keeps ${m}`, () => {})\n})',
-  'a tagged template table': "it.each`\n  name\n  ${MARKERS[0]}\n`('keeps $name', () => {})"
+  'a tagged template table': "it.each`\n  name\n  ${MARKERS[0]}\n`('keeps $name', () => {})",
+  'a quoted key of an object row': "it.each([{ 'name': MARKERS[0] }])('keeps $name', () => {})",
+  'a table built by a mapper that reads an imported value':
+    "it.each(['a'].map((k) => [k, MARKERS[0]]))('keeps %s %s', () => {})",
+  'a local table built by such a mapper':
+    "const ROWS = ['a'].map((k) => [k + MARKERS[0]])\nit.each(ROWS)('keeps %s', () => {})",
+  'a local arrow called by a title':
+    'const label = (i) => MARKERS[i]\nit(`keeps ${label(0)}`, () => {})',
+  'a function declared below the title that calls it':
+    'it(label(), () => {})\nfunction label() {\n  return MARKERS[0]\n}'
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -82,6 +91,12 @@ test('refuses a value that reaches the title through a barrel or the package nam
 })
 
 const accepted = {
+  'a local table that stores thunks calling the library':
+    "const ROWS = [['a', () => MARKERS]]\nit.each(ROWS.slice(0))('keeps %s', () => {})",
+  'a thunk stored under an object key':
+    "const ROWS = [{ name: 'a', boot: () => MARKERS }]\nit.each(ROWS.slice(0))('$name', () => {})",
+  'a tagged template column that is not printed':
+    "it.each`\n  name | value\n  ${'a'} | ${MARKERS[0]}\n`('keeps $name', () => {})",
   'an imported value used only in the body':
     "it('keeps the list', () => {\n  expect(MARKERS).toHaveLength(1)\n})",
   'an imported value in a column the title does not print':

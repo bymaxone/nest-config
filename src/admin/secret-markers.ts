@@ -71,7 +71,7 @@ function wordsOf(name: string): { readonly runs: string[]; readonly joined: stri
   // The space ends the last word inside the loop. A read past the end of a string would be answered
   // by whatever `Object.prototype` holds at that index.
   const text = `${upper(name)} `
-  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy is read by position. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
+  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy or version is read by position. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   const runs: string[] = []
   // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   let joined = ''

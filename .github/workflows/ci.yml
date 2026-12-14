@@ -78,6 +78,8 @@ jobs:
         run: pnpm check:trufflehog-version
       - name: Mutation directives parse and carry their reason
         run: pnpm check:mutants
+      - name: Test titles carry no value of a mutated file
+        run: pnpm check:test-titles
       - name: Source files stay within the length limit
         env:
           BASE_REF: ${{ github.base_ref }}

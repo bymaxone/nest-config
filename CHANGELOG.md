@@ -15,6 +15,8 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-13
+
 ### Added
 
 - `@bymax-one/nest-config/admin`: `BymaxConfigAdminModule` and `ConfigDescriptionService`, which describe the validated configuration for a platform administrator without its secrets; `classifyLeaves`, `findUnclassifiedLeaves`, `hasSecretMarker` and the marker lists, for an application's tests. A variable nothing classifies is masked, and a name carrying a secret marker is masked whatever is declared. The entry adds no controller and no guard, and the root entry does not import it. See **Describing the configuration to an administrator** in the README.
@@ -1405,5 +1407,6 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/bymaxone/nest-config/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bymaxone/nest-config/compare/v1.4.0...v1.5.0

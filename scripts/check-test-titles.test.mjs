@@ -114,7 +114,19 @@ const refused = {
   'a title built around a substitution': "it.each(MARKERS)(`keeps ${'%'}s`, () => {})",
   'a cell after a spread in its row':
     "it.each([[...[], 'a', MARKERS[0]]])('keeps %s %s', () => {})",
-  'a property that a row spreads in': "it.each([{ ...{ a: MARKERS[0] } }])('keeps $a', () => {})"
+  'a property that a row spreads in': "it.each([{ ...{ a: MARKERS[0] } }])('keeps $a', () => {})",
+  'a printed key that a spread overwrites':
+    "it.each([{ name: 'a', ...{ name: MARKERS[0] } }])('keeps $name', () => {})",
+  'a printed key that a computed property overwrites':
+    "it.each([{ name: 'a', ['name']: MARKERS[0] }])('keeps $name', () => {})",
+  'a row printed by a reference longer than its key':
+    "it.each([{ name: 'a', value: MARKERS[0] }])('keeps $names', () => {})",
+  'a row printed by a path into a dotted key':
+    "it.each([{ 'a.b': 'x', value: MARKERS[0] }])('keeps $a.b', () => {})",
+  'a tagged row printed by a reference that is no column':
+    "it.each`\n  name | value\n  ${'a'} | ${MARKERS[0]}\n`('keeps $names', () => {})",
+  'a cell past the count, appended by a second %#':
+    "it.each([['a', 'b', MARKERS[0]]])('keeps %# %#', () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -151,6 +163,12 @@ const accepted = {
     "it.each([['a', MARKERS[0]]])('keeps %s, 100%%', () => {})",
   'an unprinted column of a row that carries a cast':
     "it.each([['a', MARKERS[0]] as const])('keeps %s', () => {})",
+  'an unprinted column after the row number written as %#':
+    "it.each([['a', MARKERS[0]]])('case %# %s', () => {})",
+  'an unprinted column after the row number written as %$':
+    "it.each([['a', MARKERS[0]]])('case %$ %s', () => {})",
+  'an unprinted column beside a path into a printed one':
+    "it.each([{ name: { first: 'a' }, value: MARKERS[0] }])('keeps $name.first', () => {})",
   'a named column that is not printed':
     "it.each([{ name: 'a', value: MARKERS[0] }])('keeps $name', () => {})",
   'a title with no placeholder over an imported table': "it.each(MARKERS)('keeps it', () => {})",

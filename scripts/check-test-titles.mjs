@@ -8,10 +8,11 @@
  * name selects no test.
  *
  * What it reads, in every spec of `src/`: the title of `it`, `test` and `describe`, and the table of
- * `.each`. Of a literal or tagged-template table it reads the columns the title prints; a table built
- * by an expression is read whole. The placeholders are read from the title as written, or from the
- * initializer of the constant of the spec that it names. A file counts as mutated when the `mutate`
- * globs of `stryker.config.json` select it, or when it re-exports one that does.
+ * `.each`. Of a literal or tagged-template table it reads every column the title could print; a table
+ * built by an expression is read whole. Columns are left out only for a title that is one literal,
+ * written in the call or as the initializer of the constant of the spec that it names: any other
+ * title is taken to print every column. A file counts as mutated when the `mutate` globs of
+ * `stryker.config.json` select it, or when it re-exports one that does.
  *
  * The limit: the reading is static, stays within one spec and follows names, not the values a call
  * passes. A title or a table is read for the imported names themselves and for what takes a value
@@ -152,23 +153,29 @@ function declaredExpression(node, { constants, checker }) {
  * one literal that cannot print it, and any other title can print anything.
  */
 function printable(title) {
-  if (!ts.isStringLiteralLike(title)) return { count: Infinity, names: () => true }
-  // Every conversion Jest fills takes one `%` outside a `%%` pair, and it prints a key of a row only
-  // where the title holds `$` and the key.
-  const count = title.text.replaceAll('%%', '').split('%').length - 1
-  return { count, names: (name) => title.text.includes(`$${name}`) }
+  if (!ts.isStringLiteralLike(title)) return { count: Infinity, refers: [], names: () => true }
+  // Jest writes the row number over the first `%#` and the first `%$`. Every other conversion it
+  // fills takes one `%` outside a `%%` pair.
+  const text = title.text.replaceAll('%%', '').replace('%#', '').replace('%$', '')
+  // A second `%#` takes no value of its own, and every value of the row is then appended.
+  const count = text.includes('%#') ? Infinity : text.split('%').length - 1
+  // The word after each `$`. Where one is no key of a row, Jest can print the whole row for it.
+  const refers = Array.from(title.text.matchAll(/\$(\w*)/g), ([, word]) => word)
+  return { count, refers, names: (name) => title.text.includes(`$${name}`) }
 }
 
 /**
  * The parts of one row of a literal table that a title can print. `positional` tells that every row
  * is an array: otherwise Jest passes an array row as a single argument.
  */
-function printedCells(row, { count, names, positional }) {
+function printedCells(row, { count, refers, names, positional }) {
   if (ts.isArrayLiteralExpression(row)) {
     const whole = !positional || row.elements.some((element) => ts.isSpreadElement(element))
     return whole ? [row] : row.elements.slice(0, count)
   }
   if (!ts.isObjectLiteralExpression(row) || count > 0) return [row]
+  const keys = row.properties.map(({ name }) => name?.text)
+  if (!refers.every((word) => keys.includes(word))) return [row]
   // A property is left out only when its key is written as a name the title cannot print.
   return row.properties.filter(
     ({ name }) => name === undefined || ts.isComputedPropertyName(name) || names(name.text)
@@ -176,12 +183,13 @@ function printedCells(row, { count, names, positional }) {
 }
 
 /** The tainted name a tagged-template table puts into a title. */
-function templateReads(table, { names }, scope) {
+function templateReads(table, { refers, names }, scope) {
   if (!ts.isTemplateExpression(table)) return undefined
   // Jest takes every space out of the headings.
   const columns = table.head.text.replace(/\s/g, '').split('|')
+  const whole = !refers.every((word) => columns.includes(word))
   for (const [index, { expression }] of table.templateSpans.entries()) {
-    const name = names(columns[index % columns.length]) && reads(expression, scope)
+    const name = (whole || names(columns[index % columns.length])) && reads(expression, scope)
     if (name) return name
   }
   return undefined

@@ -14,10 +14,11 @@
  *
  * The limit: the reading is static and stays within one spec. A title or a table is read for the
  * imported names themselves and for what takes a value from them in one of these forms: a `const`,
- * `let` or `var` initializer, destructured or not; a function declaration; the variable of a
- * `for...of` or `for...in`; and the first parameter of a `forEach`, `map` or `flatMap` callback.
- * No other route is followed, such as a helper file, a later assignment, a function stored in an
- * array or property, or the parameter of an `.each` callback.
+ * `let` or `var` initializer, destructured or not; a default of a parameter or of a destructured
+ * name; a function declaration; the variable of a `for...of` or `for...in`; and the first parameter
+ * of a `forEach`, `map` or `flatMap` callback, written in place or named. No other route is
+ * followed, such as a helper file, a later assignment, a function stored in an array or property, or
+ * the parameter of an `.each` callback.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */
@@ -216,10 +217,33 @@ function bind(name, scope) {
   else name.elements.forEach((element) => element.name && bind(element.name, scope))
 }
 
-/** Binds what a node declares from a tainted value: a constant, a function, a loop variable, a callback parameter. */
+/** The function a callback argument is: itself, or what the spec declares under its name. */
+function callbackOf(argument, { checker }) {
+  if (argument === undefined || !ts.isIdentifier(argument)) return argument
+  const declared = symbolOf(argument, checker)?.valueDeclaration
+  return declared && ts.isVariableDeclaration(declared) ? declared.initializer : declared
+}
+
+/** Binds the element parameter of a callback that walks a tainted array. */
+function spreadCallback(node, scope) {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return
+  const { name, expression } = node.expression
+  if (!ITERATORS.has(name.text) || reads(expression, scope) === undefined) return
+  const parameter = callbackOf(node.arguments[0], scope)?.parameters?.[0]
+  if (parameter) bind(parameter.name, scope)
+}
+
+/** Tells whether a node declares a name that may take a value of its own: a constant or a default. */
+function isInitialized(node) {
+  const declares =
+    ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)
+  return declares && node.initializer !== undefined
+}
+
+/** Binds what a node declares from a tainted value: a constant, a default, a function, a loop variable. */
 function spread(node, scope) {
-  if (ts.isVariableDeclaration(node) && node.initializer) {
-    if (ts.isIdentifier(node.name)) {
+  if (isInitialized(node)) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       scope.constants.set(symbolOf(node.name, scope.checker), node.initializer)
     }
     if (reads(node.initializer, scope) !== undefined) bind(node.name, scope)
@@ -227,21 +251,11 @@ function spread(node, scope) {
   if (ts.isFunctionDeclaration(node) && node.name && node.body) {
     if (reads(node.body, scope) !== undefined) bind(node.name, scope)
   }
-  if (
-    (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
-    reads(node.expression, scope) !== undefined
-  ) {
+  const loops = ts.isForOfStatement(node) || ts.isForInStatement(node)
+  if (loops && reads(node.expression, scope) !== undefined) {
     node.initializer.declarations?.forEach((declaration) => bind(declaration.name, scope))
   }
-  if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    ITERATORS.has(node.expression.name.text) &&
-    reads(node.expression.expression, scope) !== undefined
-  ) {
-    const parameter = node.arguments[0]?.parameters?.[0]
-    if (parameter) bind(parameter.name, scope)
-  }
+  spreadCallback(node, scope)
 }
 
 /** Runs `visit` over every node under `node`, itself included. */

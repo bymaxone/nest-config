@@ -80,7 +80,15 @@ const refused = {
   'a map that declares the tests': 'MARKERS.map((m) => it(`keeps ${m}`, () => {}))',
   'a flatMap that declares the tests': 'MARKERS.flatMap((m) => it(`keeps ${m}`, () => {}))',
   'a for...in over an imported object':
-    'for (const key in BASELINE[0]) {\n  it(`keeps ${key}`, () => {})\n}'
+    'for (const key in BASELINE[0]) {\n  it(`keeps ${key}`, () => {})\n}',
+  'a parameter default of a declared function':
+    'function label(m = MARKERS[0]) {\n  return m\n}\nit(`keeps ${label()}`, () => {})',
+  'a default of a destructured name':
+    'const { key = MARKERS[0] } = {}\nit(`keeps ${key}`, () => {})',
+  'a declared function passed to a map':
+    'function declare(m) {\n  it(`keeps ${m}`, () => {})\n}\nMARKERS.map(declare)',
+  'a const arrow passed to a forEach':
+    'const declare = (m) => it(`keeps ${m}`, () => {})\nMARKERS.forEach(declare)'
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -122,7 +130,9 @@ const accepted = {
   'a title name that a test body also binds to an imported value':
     "it('keeps the list', () => {\n  const name = MARKERS[0]\n  return name\n})\nfor (const name of ['a']) {\n  it(`keeps ${name}`, () => {})\n}",
   'a parameter that shadows an imported name':
-    "for (const value of ['a']) {\n  const label = (MARKERS) => MARKERS\n  it(`keeps ${label(value)}`, () => {})\n}"
+    "for (const value of ['a']) {\n  const label = (MARKERS) => MARKERS\n  it(`keeps ${label(value)}`, () => {})\n}",
+  'a default no title reads':
+    "function label(m = MARKERS[0]) {\n  return 'x'\n}\nit(label(), () => {})"
 }
 
 for (const [name, body] of Object.entries(accepted)) {

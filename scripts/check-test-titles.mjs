@@ -12,13 +12,15 @@
  * by an expression is read whole. A file counts as mutated when the `mutate` globs of
  * `stryker.config.json` select it, or when it re-exports one that does.
  *
- * The limit: the reading is static and stays within one spec. A title or a table is read for the
- * imported names themselves and for what takes a value from them in one of these forms: a `const`,
- * `let` or `var` initializer, destructured or not; a default of a parameter or of a destructured
- * name; a function declaration; the variable of a `for...of` or `for...in`; and the first parameter
- * of a `forEach`, `map` or `flatMap` callback, written in place or named. No other route is
- * followed, such as a helper file, a later assignment, a function stored in an array or property, or
- * the parameter of an `.each` callback.
+ * The limit: the reading is static, stays within one spec and follows names, not the values a call
+ * passes. A title or a table is read for the imported names themselves and for what takes a value
+ * from them in one of these forms: a `const`, `let` or `var` initializer, destructured or not; a
+ * default of a parameter or of a destructured name, even where every call overrides it; a function
+ * declaration; the variable of a `for...of` or `for...in`; and the first parameter of a `forEach`,
+ * `map` or `flatMap` callback that is written in place, or that is a function the spec declares
+ * under the name passed. No other route is followed, such as a helper file, a later assignment, a
+ * wrapped, aliased or overloaded callback, a function stored in an array or property, or the
+ * parameter of an `.each` callback.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */

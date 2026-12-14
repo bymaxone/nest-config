@@ -19,10 +19,11 @@ as the GitHub Release body, so each released version needs a matching
 
 - **`hasSecretMarker` reads a trailing version as a copy word.** `API_KEY_V2`, `JWT_KEY_V_2` and `TOKEN_V10` now
   carry a secret marker. A bare `V` and a glued `API_KEYV2` do not. No answer changes from `true` to `false`.
-- **`describeConfig` masks those names.** A leaf declared `plain` whose name ends in `KEY`, `KEYS`, `TOKEN` or
-  `TOKENS` followed by a version, such as `CACHE_KEY_V2`, is now masked with `maskedReason: 'secret_name'`, and no
-  option turns that off. A leaf that was already masked as `'unclassified'` reports `'secret_name'`. The counts in
-  `totals` follow. Boot and validation are unaffected.
+- **`describeConfig` masks those names.** A leaf whose name ends in `KEY`, `KEYS`, `TOKEN` or `TOKENS` followed by
+  a version, such as `CACHE_KEY_V2`, is now masked with `maskedReason: 'secret_name'` whatever `exposure` is
+  declared, `plain` included, and no option turns that off. So a leaf that reported `'unclassified'` or `'declared'`
+  now reports `'secret_name'`; one declared secret still reports `'secret'`. The counts in `totals` follow. Boot and
+  validation are unaffected.
 
 ## [1.5.1] - 2026-12-13
 

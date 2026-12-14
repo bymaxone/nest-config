@@ -43,3 +43,5 @@ jobs:
       # Measured on run 49180033406 (27bb113, 4 shards): the slowest shard job took 6078 s.
       timeout-minutes: 203
       shards: 4
+      # A run that loses many mutants to crashed workers still scores 100, so the count is bounded.
+      post-merge-command: node scripts/check-runtime-errors.mjs

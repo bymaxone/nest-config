@@ -142,6 +142,12 @@ next-line` directive carrying its reason, and `docs/mutation_testing_results.md`
    A killable mutant is never disabled to reach the number: that is forbidden
    here and recorded in the results doc as a standing rule.
 
+   Two checks protect the number itself. `check:test-titles` fails when a test
+   title is built from a value of a mutated file: a mutant changes the title, and
+   the tests recorded for it are no longer selected. The full run fails above a
+   ceiling of `RuntimeError` mutants, which the score leaves out
+   (`scripts/check-runtime-errors.mjs` holds the number and the run it comes from).
+
 2. **Confirm the version.** `package.json` `version` and the top dated
    `CHANGELOG.md` heading must both read the version being released.
 3. **Confirm the repository is public.** Provenance publishing and the CodeQL,

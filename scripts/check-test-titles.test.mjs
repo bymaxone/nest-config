@@ -1,0 +1,113 @@
+/**
+ * @fileoverview Tests for the test-title gate: a title that carries a value of a mutated source file
+ * fails, and a title that only uses one in its body or in an unprinted column passes.
+ * @layer scripts
+ *
+ * Each case runs the real command against a throwaway tree and reads its exit status.
+ */
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPT = fileURLToPath(new URL('./check-test-titles.mjs', import.meta.url))
+const MUTATE = ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/index.ts', '!src/**/*.data.ts']
+
+const roots = []
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true })
+})
+
+/** Runs the gate on a tree holding `files`, beside a Stryker config that selects `MUTATE`. */
+function run(files) {
+  const root = mkdtempSync(join(tmpdir(), 'test-titles-'))
+  roots.push(root)
+  const all = {
+    'stryker.config.json': JSON.stringify({ mutate: MUTATE }),
+    'src/lists.ts': "export const BASELINE = [{ name: 'a' }]\nexport const MARKERS = ['KEY']\n",
+    'src/index.ts': "export { MARKERS } from './lists'\n",
+    'src/cases.data.ts': "export const CASES = ['a']\n",
+    ...files
+  }
+  for (const [path, source] of Object.entries(all)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), source)
+  }
+  return spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' })
+}
+
+/** A spec that imports both lists, followed by `body`. */
+const spec = (body) => ({
+  'src/probe.spec.ts': `import { BASELINE, MARKERS } from './lists'\n${body}\n`
+})
+
+const refused = {
+  'a table mapped from an imported list':
+    "it.each(MARKERS.map((m) => [m]))('matches %s', () => {})",
+  'an imported list as the table': "describe.each(MARKERS)('marker %s', () => {})",
+  'a local table that reads an imported value':
+    "const ROWS = [[BASELINE[0].name, 1]] as const\nit.each(ROWS)('keeps %s', () => {})",
+  'a named column of an object row':
+    "it.each([{ name: MARKERS[0], size: 1 }])('keeps $name', () => {})",
+  'an object row printed whole': "it.each([{ name: MARKERS[0] }])('keeps %o', () => {})",
+  'a template title': 'it(`keeps ${MARKERS[0]}`, () => {})',
+  'a name derived through a const': "const FIRST = MARKERS[0]\ntest('keeps ' + FIRST, () => {})",
+  'a modifier chain': "it.only.each(MARKERS)('keeps %s', () => {})",
+  'a loop over an imported list': 'for (const m of MARKERS) {\n  it(`keeps ${m}`, () => {})\n}',
+  'a forEach over an imported list': 'MARKERS.forEach((m) => {\n  it(`keeps ${m}`, () => {})\n})',
+  'a tagged template table': "it.each`\n  name\n  ${MARKERS[0]}\n`('keeps $name', () => {})"
+}
+
+for (const [name, body] of Object.entries(refused)) {
+  test(`refuses ${name}`, () => {
+    const { status, stderr } = run(spec(body))
+
+    assert.equal(status, 1, stderr)
+    assert.match(stderr, /src\/probe\.spec\.ts:\d+/)
+  })
+}
+
+test('refuses a value that reaches the title through a barrel or the package name', () => {
+  for (const from of ['.', '@bymax-one/nest-config']) {
+    const { status, stderr } = run({
+      'src/probe.spec.ts': `import { MARKERS } from '${from}'\nit.each(MARKERS)('keeps %s', () => {})\n`
+    })
+
+    assert.equal(status, 1, stderr)
+  }
+})
+
+const accepted = {
+  'an imported value used only in the body':
+    "it('keeps the list', () => {\n  expect(MARKERS).toHaveLength(1)\n})",
+  'an imported value in a column the title does not print':
+    "it.each([['a', MARKERS[0]]])('keeps %s, 100%%', () => {})",
+  'a named column that is not printed':
+    "it.each([{ name: 'a', value: MARKERS[0] }])('keeps $name', () => {})",
+  'a title with no placeholder over an imported table': "it.each(MARKERS)('keeps it', () => {})",
+  'a property that shares an imported name': "it('keeps ' + process.MARKERS, () => {})"
+}
+
+for (const [name, body] of Object.entries(accepted)) {
+  test(`accepts ${name}`, () => {
+    const { status, stderr } = run(spec(body))
+
+    assert.equal(status, 0, stderr)
+  })
+}
+
+test('accepts a value of a file the mutation run leaves alone', () => {
+  const { status, stderr } = run({
+    'src/probe.spec.ts': "import { CASES } from './cases.data'\nit.each(CASES)('%s', () => {})\n"
+  })
+
+  assert.equal(status, 0, stderr)
+})
+
+test('fails when there is no spec to read', () => {
+  assert.equal(run({}).status, 1)
+})

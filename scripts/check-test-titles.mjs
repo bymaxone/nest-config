@@ -1,0 +1,245 @@
+/**
+ * @fileoverview Test-title gate — fails when a test title is derived from a value imported from a
+ * mutated source file.
+ * @layer scripts
+ *
+ * The mutation run records which tests cover a mutant by their full names, and runs a mutant against
+ * those names. A title built from a value of a mutated file changes with the mutant, so the recorded
+ * name selects no test.
+ *
+ * What it reads, in every spec of `src/`: the title of `it`, `test` and `describe`, and, for an
+ * `.each` table, the columns the title prints. A file counts as mutated when the `mutate` globs of
+ * `stryker.config.json` select it, or when it re-exports one that does.
+ *
+ * The limit: the reading is static and follows names within one spec. A value laundered through a
+ * helper file, returned by a `require`, or handed to the parameter of a `.each` callback and printed
+ * by a nested title, is not followed.
+ *
+ * Usage: node scripts/check-test-titles.mjs [--root <dir>]
+ */
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, matchesGlob, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import ts from 'typescript'
+
+const SELF_NAME = '@bymax-one/nest-config'
+const TEST_FUNCTIONS = new Set(['it', 'test', 'describe', 'fit', 'xit', 'xtest', 'xdescribe'])
+/** A conversion that prints the next argument of a row; `%%` and `%#` print none. */
+const CONVERSION_RE = /%%|%[psdifjo]/g
+
+const rootFlag = process.argv.indexOf('--root')
+const root = resolve(
+  rootFlag === -1 ? fileURLToPath(new URL('..', import.meta.url)) : process.argv[rootFlag + 1]
+)
+const { mutate } = JSON.parse(readFileSync(join(root, 'stryker.config.json'), 'utf8'))
+
+/** Parses one file of the tree. */
+function parse(path) {
+  return ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+}
+
+/** Tells whether the `mutate` globs, read in order, select `path`. */
+function isMutated(path) {
+  const name = relative(root, path)
+  return mutate.reduce((selected, glob) => {
+    const negated = glob.startsWith('!')
+    return matchesGlob(name, negated ? glob.slice(1) : glob) ? !negated : selected
+  }, false)
+}
+
+/** The file of the tree that `specifier`, written in `from`, names, or `undefined` for a package. */
+function resolveModule(from, specifier) {
+  const own = specifier === SELF_NAME || specifier.startsWith(`${SELF_NAME}/`)
+  if (!own && !specifier.startsWith('.')) return undefined
+  const base = own
+    ? join(root, 'src', specifier.slice(SELF_NAME.length))
+    : resolve(dirname(from), specifier)
+  return [`${base}.ts`, join(base, 'index.ts')].find((path) => existsSync(path))
+}
+
+/** Tells whether the values `path` exports can change under mutation. */
+function carriesMutants(path, seen = new Set()) {
+  if (path === undefined || seen.has(path)) return false
+  seen.add(path)
+  if (isMutated(path)) return true
+  return parse(path).statements.some(
+    (statement) =>
+      ts.isExportDeclaration(statement) &&
+      !statement.isTypeOnly &&
+      statement.moduleSpecifier !== undefined &&
+      carriesMutants(resolveModule(path, statement.moduleSpecifier.text), seen)
+  )
+}
+
+/** The names `source` binds to values of a mutated file through its imports. */
+function importedNames(source) {
+  const names = new Set()
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause === undefined) continue
+    const { isTypeOnly, name, namedBindings } = statement.importClause
+    const path = resolveModule(source.fileName, statement.moduleSpecifier.text)
+    if (isTypeOnly || !carriesMutants(path)) continue
+    if (name) names.add(name.text)
+    if (namedBindings === undefined) continue
+    if (ts.isNamespaceImport(namedBindings)) names.add(namedBindings.name.text)
+    else for (const e of namedBindings.elements) if (!e.isTypeOnly) names.add(e.name.text)
+  }
+  return names
+}
+
+/** Tells whether an identifier names a property rather than reading a binding. */
+function isPropertyName(node) {
+  const { parent } = node
+  return (
+    (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) &&
+    parent.name === node
+  )
+}
+
+/** The first tainted name an expression reads, leaving function bodies out. */
+function reads(node, tainted) {
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return undefined
+  if (ts.isIdentifier(node) && tainted.has(node.text) && !isPropertyName(node)) return node.text
+  return ts.forEachChild(node, (child) => reads(child, tainted))
+}
+
+/** Takes the casts and parentheses off an expression. */
+function unwrap(node) {
+  let inner = node
+  while (ts.isAsExpression(inner) || ts.isParenthesizedExpression(inner)) inner = inner.expression
+  return inner
+}
+
+/** The expression a table names: itself, or the initializer of the constant it is. */
+function tableExpression(table, constants) {
+  const inner = unwrap(table)
+  if (!ts.isIdentifier(inner)) return inner
+  const declared = constants.get(inner.text)
+  return declared === undefined ? inner : unwrap(declared)
+}
+
+/** The parts of one row of a literal table that a title with these placeholders prints. */
+function printedCells(row, { printed, keys }) {
+  if (ts.isArrayLiteralExpression(row)) {
+    const spread = row.elements.some((element) => ts.isSpreadElement(element))
+    return spread ? [row] : row.elements.slice(0, printed)
+  }
+  if (!ts.isObjectLiteralExpression(row) || printed > 0) return [row]
+  return row.properties.filter(
+    (property) => property.name === undefined || keys.has(property.name.getText())
+  )
+}
+
+/** What the placeholders of a title print: a count of arguments and the named columns. */
+function placeholders(title) {
+  const printed = (title.match(CONVERSION_RE) ?? []).filter((found) => found !== '%%').length
+  const keys = new Set([...title.matchAll(/\$([A-Za-z_]\w*)/g)].map((found) => found[1]))
+  return { printed, keys }
+}
+
+/** The tainted name that a table puts into its title, or `undefined`. */
+function tableReads(table, title, tainted, constants) {
+  const wanted = placeholders(title.getText())
+  if (wanted.printed === 0 && wanted.keys.size === 0) return undefined
+  // A tagged template is a table whose every substitution is a cell.
+  if (ts.isTemplateLiteral(table)) return reads(table, tainted)
+  const expression = tableExpression(table, constants)
+  if (!ts.isArrayLiteralExpression(expression)) return reads(expression, tainted)
+  for (const row of expression.elements) {
+    for (const cell of printedCells(row, wanted)) {
+      const name = reads(cell, tainted)
+      if (name !== undefined) return name
+    }
+  }
+  return undefined
+}
+
+/** The test function a call declares, with its table, or `undefined` for any other call. */
+function testCall(node) {
+  if (!ts.isCallExpression(node) || node.arguments.length === 0) return undefined
+  let callee = node.expression
+  let table
+  if (ts.isCallExpression(callee)) {
+    table = callee.arguments[0]
+    callee = callee.expression
+  } else if (ts.isTaggedTemplateExpression(callee)) {
+    table = callee.template
+    callee = callee.tag
+  }
+  const names = []
+  while (ts.isPropertyAccessExpression(callee)) {
+    names.push(callee.name.text)
+    callee = callee.expression
+  }
+  if (!ts.isIdentifier(callee) || !TEST_FUNCTIONS.has(callee.text)) return undefined
+  // The call that takes the table (`it.each(rows)`) declares no test by itself.
+  if (table === undefined && names[0] === 'each') return undefined
+  return { title: node.arguments[0], table }
+}
+
+/** Adds the names a node binds to a tainted value: a constant, a loop variable, a callback's first parameter. */
+function spread(node, tainted, constants) {
+  const bind = (name) => {
+    if (ts.isIdentifier(name)) tainted.add(name.text)
+    else name.elements.forEach((element) => element.name && bind(element.name))
+  }
+  if (ts.isVariableDeclaration(node) && node.initializer) {
+    if (ts.isIdentifier(node.name)) constants.set(node.name.text, node.initializer)
+    if (reads(node.initializer, tainted) !== undefined) bind(node.name)
+  }
+  if (ts.isForOfStatement(node) && reads(node.expression, tainted) !== undefined) {
+    node.initializer.declarations?.forEach((declaration) => bind(declaration.name))
+  }
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === 'forEach' &&
+    reads(node.expression.expression, tainted) !== undefined
+  ) {
+    const parameter = node.arguments[0]?.parameters?.[0]
+    if (parameter) bind(parameter.name)
+  }
+}
+
+/** Every title of one spec that carries a value of a mutated file. */
+function inspect(path) {
+  const source = parse(path)
+  const tainted = importedNames(source)
+  const constants = new Map()
+  const found = []
+  const visit = (node) => {
+    spread(node, tainted, constants)
+    const call = testCall(node)
+    if (call) {
+      const name =
+        reads(call.title, tainted) ??
+        (call.table && tableReads(call.table, call.title, tainted, constants))
+      const { line } = source.getLineAndCharacterOfPosition(call.title.getStart())
+      if (name !== undefined) found.push({ file: relative(root, path), line: line + 1, name })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+const specs = readdirSync(join(root, 'src'), { recursive: true })
+  .filter((name) => /\.(spec|test)\.ts$/.test(name))
+  .sort()
+  .map((name) => join(root, 'src', name))
+const problems = specs.flatMap(inspect)
+
+if (specs.length === 0) {
+  console.error('✖ no spec found under src/, so no title was read')
+  process.exitCode = 1
+} else if (problems.length > 0) {
+  for (const { file, line, name } of problems) {
+    console.error(`✖ ${file}:${line} — the title carries "${name}", a value of a mutated file`)
+  }
+  console.error('\nWrite the expected values in the spec, and assert the import against them.')
+  process.exitCode = 1
+} else {
+  console.log(`Test titles carry no value of a mutated file (${specs.length} specs read).`)
+}

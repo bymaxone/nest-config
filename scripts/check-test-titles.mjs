@@ -9,8 +9,9 @@
  *
  * What it reads, in every spec of `src/`: the title of `it`, `test` and `describe`, and the table of
  * `.each`. Of a literal or tagged-template table it reads the columns the title prints; a table built
- * by an expression is read whole. A file counts as mutated when the `mutate` globs of
- * `stryker.config.json` select it, or when it re-exports one that does.
+ * by an expression is read whole. The placeholders are read from the title as written, or from the
+ * initializer of the constant of the spec that it names. A file counts as mutated when the `mutate`
+ * globs of `stryker.config.json` select it, or when it re-exports one that does.
  *
  * The limit: the reading is static, stays within one spec and follows names, not the values a call
  * passes. A title or a table is read for the imported names themselves and for what takes a value
@@ -18,9 +19,9 @@
  * default of a parameter or of a destructured name, even where every call overrides it; a function
  * declaration; the variable of a `for...of` or `for...in`; and the first parameter of a `forEach`,
  * `map` or `flatMap` callback that is written in place, or that is a function the spec declares
- * under the name passed. No other route is followed, such as a helper file, a later assignment, a
- * wrapped, aliased or overloaded callback, a function stored in an array or property, or the
- * parameter of an `.each` callback.
+ * under the name passed. No other route is followed, such as a helper file, a later assignment, an
+ * imported or aliased title constant, a wrapped, aliased or overloaded callback, a function stored in
+ * an array or property, or the parameter of an `.each` callback.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */
@@ -133,9 +134,9 @@ function unwrap(node) {
   return inner
 }
 
-/** The expression a table names: itself, or the initializer of the constant it is. */
-function tableExpression(table, { constants, checker }) {
-  const inner = unwrap(table)
+/** The expression a table or title names: itself, or the initializer of the constant it is. */
+function declaredExpression(node, { constants, checker }) {
+  const inner = unwrap(node)
   if (!ts.isIdentifier(inner)) return inner
   const declared = constants.get(symbolOf(inner, checker))
   return declared === undefined ? inner : unwrap(declared)
@@ -176,10 +177,10 @@ function templateReads(table, keys, scope) {
 
 /** The tainted name that a table puts into its title, or `undefined`. */
 function tableReads(table, title, scope) {
-  const wanted = placeholders(title.getText())
+  const wanted = placeholders(declaredExpression(title, scope).getText())
   if (wanted.printed === 0 && wanted.keys.size === 0) return undefined
   if (ts.isTemplateLiteral(table)) return templateReads(table, wanted.keys, scope)
-  const expression = tableExpression(table, scope)
+  const expression = declaredExpression(table, scope)
   if (!ts.isArrayLiteralExpression(expression)) return reads(expression, scope)
   for (const row of expression.elements) {
     for (const cell of printedCells(row, wanted)) {

@@ -88,7 +88,11 @@ const refused = {
   'a declared function passed to a map':
     'function declare(m) {\n  it(`keeps ${m}`, () => {})\n}\nMARKERS.map(declare)',
   'a const arrow passed to a forEach':
-    'const declare = (m) => it(`keeps ${m}`, () => {})\nMARKERS.forEach(declare)'
+    'const declare = (m) => it(`keeps ${m}`, () => {})\nMARKERS.forEach(declare)',
+  'a positional placeholder in a title held in a constant':
+    "const TITLE = 'marker %s'\nit.each(MARKERS)(TITLE, () => {})",
+  'a named column in a title held in a constant':
+    "const TITLE = 'keeps $name'\nit.each([{ name: MARKERS[0] }])(TITLE, () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -111,6 +115,8 @@ test('refuses a value that reaches the title through a barrel or the package nam
 })
 
 const accepted = {
+  'a constant title over a table that holds no mutated value':
+    "const TITLE = 'marker %s'\nit.each(['x'])(TITLE, () => {})",
   'a local table that stores thunks calling the library':
     "const ROWS = [['a', () => MARKERS]]\nit.each(ROWS.slice(0))('keeps %s', () => {})",
   'a thunk stored under an object key':

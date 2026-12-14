@@ -92,7 +92,13 @@ const refused = {
   'a positional placeholder in a title held in a constant':
     "const TITLE = 'marker %s'\nit.each(MARKERS)(TITLE, () => {})",
   'a named column in a title held in a constant':
-    "const TITLE = 'keeps $name'\nit.each([{ name: MARKERS[0] }])(TITLE, () => {})"
+    "const TITLE = 'keeps $name'\nit.each([{ name: MARKERS[0] }])(TITLE, () => {})",
+  'a column under a computed key':
+    "const key = 'name'\nit.each([{ [key]: MARKERS[0] }])('keeps $name', () => {})",
+  'a column named with a letter outside ASCII':
+    "it.each([{ é: MARKERS[0] }])('keeps $é', () => {})",
+  'a title constant read through a non-null assertion':
+    "const TITLE = 'marker %s'\nit.each(MARKERS)(TITLE!, () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {

@@ -127,10 +127,17 @@ function reads(node, scope) {
   return ts.forEachChild(node, (child) => reads(child, scope))
 }
 
-/** Takes the casts and parentheses off an expression. */
+/** Takes the casts, assertions and parentheses off an expression. */
 function unwrap(node) {
   let inner = node
-  while (ts.isAsExpression(inner) || ts.isParenthesizedExpression(inner)) inner = inner.expression
+  while (
+    ts.isAsExpression(inner) ||
+    ts.isSatisfiesExpression(inner) ||
+    ts.isNonNullExpression(inner) ||
+    ts.isParenthesizedExpression(inner)
+  ) {
+    inner = inner.expression
+  }
   return inner
 }
 
@@ -149,15 +156,16 @@ function printedCells(row, { printed, keys }) {
     return spread ? [row] : row.elements.slice(0, printed)
   }
   if (!ts.isObjectLiteralExpression(row) || printed > 0) return [row]
+  // A property is left out only when its key is written as a name the title does not print.
   return row.properties.filter(
-    ({ name }) => name === undefined || keys.has(name.text ?? name.getText())
+    ({ name }) => name === undefined || ts.isComputedPropertyName(name) || keys.has(name.text)
   )
 }
 
 /** What the placeholders of a title print: a count of arguments and the named columns. */
 function placeholders(title) {
   const printed = (title.match(CONVERSION_RE) ?? []).filter((found) => found !== '%%').length
-  const keys = new Set([...title.matchAll(/\$([A-Za-z_]\w*)/g)].map((found) => found[1]))
+  const keys = new Set([...title.matchAll(/\$([\p{L}_][\p{L}\p{N}_]*)/gu)].map((found) => found[1]))
   return { printed, keys }
 }
 

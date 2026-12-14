@@ -1,5 +1,7 @@
 import { defineConfig } from 'tsup'
 
+import manifest from './package.json' with { type: 'json' }
+
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
@@ -8,6 +10,7 @@ export default defineConfig({
     'admin/index': 'src/admin/index.ts'
   },
   format: ['esm'],
+  define: { __PACKAGE_VERSION__: JSON.stringify(manifest.version) },
   dts: true,
   tsconfig: 'tsconfig.build.json',
   outDir: 'dist',

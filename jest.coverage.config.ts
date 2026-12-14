@@ -1,5 +1,7 @@
 import type { Config } from 'jest'
 
+import manifest from './package.json' with { type: 'json' }
+
 /**
  * Aggregated Jest configuration for release-time coverage.
  *
@@ -13,6 +15,8 @@ import type { Config } from 'jest'
 const config: Config = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // What the build writes into the sources, as `tsup.config.ts` does.
+  globals: { __PACKAGE_VERSION__: manifest.version },
   rootDir: '.',
   testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/src/**/*.test.ts'],
   // This config scans the whole project (rootDir '.'), so exclude build output

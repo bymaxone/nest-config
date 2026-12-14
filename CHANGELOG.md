@@ -15,6 +15,17 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+### Added
+
+- **`BymaxConfigModule` reports the `config` capability.** It registers a provider a host of capability
+  contributions collects, such as `@bymax-one/nest-core` with `capabilities.enabled`, and
+  `BYMAX_CONFIG_CAPABILITIES` exports the closed list of names. The entry is not public and carries no value,
+  variable name or schema path. No dependency is added and there is no option.
+
+  #### Apply to a derived backend
+  1. If a contributor of your own claims `config`, or a name under `config.`, rename it under `app.`: a host
+     that collects capabilities refuses two contributors of one first segment, and the boot fails.
+
 ### Changed
 
 - **`hasSecretMarker` reads a trailing version as a copy word.** `API_KEY_V2`, `JWT_KEY_V_2` and `TOKEN_V10` now

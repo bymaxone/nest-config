@@ -13,6 +13,7 @@ import type { DynamicModule, Provider } from '@nestjs/common'
 
 import { assertBuiltinsIntact } from './builtins'
 import { includes, pin, tagged } from './captured'
+import { ConfigCapabilitiesModule } from './config.capabilities'
 import { ConfigurableModuleClass } from './config.module-definition'
 import type {
   BymaxConfigForRootAsyncOptions,
@@ -318,7 +319,8 @@ export class BymaxConfigModule extends ConfigurableModuleClass {
    *
    * Registers the frozen {@link BYMAX_CONFIG} provider and the {@link ConfigService}
    * accessor (which injects that token), then exports both so consumers can
-   * inject either the raw frozen object or the typed service.
+   * inject either the raw frozen object or the typed service. It also imports the module that
+   * describes this package to a host that collects capability contributions.
    *
    * @param definition - The dynamic module produced by the builder base class.
    * @returns A definition that provides and exports {@link BYMAX_CONFIG} and
@@ -327,6 +329,7 @@ export class BymaxConfigModule extends ConfigurableModuleClass {
   private static withConfigProvider(definition: DynamicModule): DynamicModule {
     return bare({
       ...definition,
+      imports: appendTo(definition.imports, ConfigCapabilitiesModule),
       providers: appendTo(
         definition.providers?.map(readOptionsOf),
         bymaxConfigProvider,

@@ -12,6 +12,7 @@ import { runInNewContext } from 'node:vm'
 
 import { z } from 'zod'
 
+import { ConfigCapabilitiesModule } from './config.capabilities'
 import { BymaxConfigModule } from './config.module'
 import { bymaxConfigProvider, createValidatedConfig } from './config.providers'
 import { BYMAX_CONFIG_OPTIONS } from './config.tokens'
@@ -124,7 +125,7 @@ describe('an option name planted on Object.prototype is not an option of forRoot
       (candidate) => Reflect.get(candidate, 'provide') === BYMAX_CONFIG_OPTIONS
     )
     expect(Reflect.get(provider as object, 'inject') ?? []).toEqual([])
-    expect(registration.imports ?? []).toEqual([])
+    expect(registration.imports).toEqual([ConfigCapabilitiesModule])
   })
 
   it('does not read isGlobal, so the module stays global', () => {

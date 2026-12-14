@@ -40,6 +40,6 @@ jobs:
       # The ceiling applies to each shard: the larger of 70 and twice the slowest shard of a full
       # run, rounded up to a minute. Twice, because another library's full run has taken 1.55 times as
       # long on one hosted runner as on another.
-      # Measured on run 48560344419 (e126173, 4 shards): the slowest shard job took 3830 s.
-      timeout-minutes: 128
+      # Measured on run 49180033406 (27bb113, 4 shards): the slowest shard job took 6078 s.
+      timeout-minutes: 203
       shards: 4

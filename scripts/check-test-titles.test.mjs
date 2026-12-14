@@ -103,7 +103,13 @@ const refused = {
     "it.each([{ 'env-key': MARKERS[0] }])('keeps $env-key', () => {})",
   'a tagged column whose name is not an identifier':
     "it.each`\n  env-key\n  ${MARKERS[0]}\n`('keeps $env-key', () => {})",
-  'a row printed through %O': "it.each(MARKERS)('keeps %O', () => {})"
+  'a row printed through %O': "it.each(MARKERS)('keeps %O', () => {})",
+  'a tagged column whose heading holds a space':
+    "it.each`\n  env key\n  ${MARKERS[0]}\n`('keeps $envkey', () => {})",
+  'an array row in a table that is not all arrays':
+    "it.each([['a', MARKERS[0]], 'b'])('keeps %s', () => {})",
+  'a row printed by a second %#': "it.each(MARKERS)('keeps %# %#', () => {})",
+  'a placeholder written with an escape': "it.each(MARKERS)('keeps \\u0025s', () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {

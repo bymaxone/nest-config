@@ -36,8 +36,8 @@ const SELF_NAME = '@bymax-one/nest-config'
 /** The array methods whose callback takes an element as its first parameter. */
 const ITERATORS = new Set(['forEach', 'map', 'flatMap'])
 const TEST_FUNCTIONS = new Set(['it', 'test', 'describe', 'fit', 'xit', 'xtest', 'xdescribe'])
-/** A conversion that prints the next argument of a row; `%%` and `%#` print none. */
-const CONVERSION_RE = /%%|%[psdifjoO]/g
+/** The conversions Jest fills from a row, and `%%`, a literal percent sign. */
+const CONVERSION_RE = /%%|%[#Odfijops]/g
 
 const rootFlag = process.argv.indexOf('--root')
 const root = resolve(
@@ -157,11 +157,21 @@ function prints(title, name) {
   return title.includes(`$${name}`)
 }
 
-/** The parts of one row of a literal table that this title prints. */
-function printedCells(row, { title, printed }) {
+/** How many arguments of a row a title prints. */
+function argumentCount(title) {
+  const found = (title.match(CONVERSION_RE) ?? []).filter((conversion) => conversion !== '%%')
+  // The first `%#` prints the index of the row; a later one takes an argument.
+  return found.includes('%#') ? found.length - 1 : found.length
+}
+
+/**
+ * The parts of one row of a literal table that this title prints. `positional` tells that every row
+ * is an array: otherwise Jest passes an array row as a single argument.
+ */
+function printedCells(row, { title, printed, positional }) {
   if (ts.isArrayLiteralExpression(row)) {
-    const spread = row.elements.some((element) => ts.isSpreadElement(element))
-    return spread ? [row] : row.elements.slice(0, printed)
+    const whole = !positional || row.elements.some((element) => ts.isSpreadElement(element))
+    return whole ? [row] : row.elements.slice(0, printed)
   }
   if (!ts.isObjectLiteralExpression(row) || printed > 0) return [row]
   // A property is left out only when its key is written as a name the title does not print.
@@ -173,10 +183,8 @@ function printedCells(row, { title, printed }) {
 /** The tainted name a tagged-template table puts into a title. */
 function templateReads(table, title, scope) {
   if (!ts.isTemplateExpression(table)) return undefined
-  const columns = table.head.text
-    .trim()
-    .split('|')
-    .map((column) => column.trim())
+  // Jest takes every space out of the headings.
+  const columns = table.head.text.replace(/\s/g, '').split('|')
   for (const [index, { expression }] of table.templateSpans.entries()) {
     const name = prints(title, columns[index % columns.length]) && reads(expression, scope)
     if (name) return name
@@ -186,13 +194,16 @@ function templateReads(table, title, scope) {
 
 /** The tainted name that a table puts into its title, or `undefined`. */
 function tableReads(table, title, scope) {
-  const text = declaredExpression(title, scope).getText()
-  const printed = (text.match(CONVERSION_RE) ?? []).filter((found) => found !== '%%').length
+  const declared = declaredExpression(title, scope)
+  // The cooked text of a literal, so that an escaped character is read as Jest reads it.
+  const text = ts.isStringLiteralLike(declared) ? declared.text : declared.getText()
+  const printed = argumentCount(text)
   if (printed === 0 && !text.includes('$')) return undefined
   if (ts.isTemplateLiteral(table)) return templateReads(table, text, scope)
-  const wanted = { title: text, printed }
   const expression = declaredExpression(table, scope)
   if (!ts.isArrayLiteralExpression(expression)) return reads(expression, scope)
+  const positional = expression.elements.every((row) => ts.isArrayLiteralExpression(unwrap(row)))
+  const wanted = { title: text, printed, positional }
   for (const row of expression.elements) {
     for (const cell of printedCells(row, wanted)) {
       const name = reads(cell, scope)

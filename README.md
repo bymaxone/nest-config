@@ -635,8 +635,8 @@ digit, the digits a word ends with are ignored, and a marker matches the end of 
 
 - anywhere in the name: `SECRET`, `SECRETS`, `PASSWORD`, `PASSWORDS`, `PASSWD`, `PASS`, `PWD`, `PASSPHRASE`,
   `PEPPER`, `SALT`, `CREDENTIAL`, `CREDENTIALS`, `PRIVATE`, `AUTH`, `DSN`, `CONNECTION_STRING`, `CONNECTIONSTRING`;
-- at the end of the name, ignoring any trailing `CURRENT`, `PREVIOUS`, `NEXT`, `OLD`, `NEW`: `KEY`, `KEYS`,
-  `TOKEN`, `TOKENS`.
+- at the end of the name, ignoring any trailing `CURRENT`, `PREVIOUS`, `NEXT`, `OLD`, `NEW` or version (`V`
+  with a number, as in `V2` or `V_2`): `KEY`, `KEYS`, `TOKEN`, `TOKENS`.
 
 So `JWT_KEY_PREVIOUS` and `METRICS_AUTH_TOKEN` are secrets, and `ACCESS_TOKEN_TTL_SECONDS` and
 `STORAGE_ACCESS_KEY_ID` are not. The rule errs towards masking: `OAUTH_CLIENT_ID` and `BYPASS_CACHE` are masked too.

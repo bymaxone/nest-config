@@ -64,15 +64,15 @@ function unnumbered(word: string): string {
 }
 
 /**
- * The words of a name in upper case, listed and as one text with `_` after each: the runs of letters
- * and digits, each without the digits it ends with. A run of digits alone is no word.
+ * The runs of letters and digits of a name in upper case, and the words they hold as one text with
+ * `_` after each: a word is a run without the digits it ends with, and a run of digits alone is none.
  */
-function wordsOf(name: string): { readonly words: string[]; readonly joined: string } {
+function wordsOf(name: string): { readonly runs: string[]; readonly joined: string } {
   // The space ends the last word inside the loop. A read past the end of a string would be answered
   // by whatever `Object.prototype` holds at that index.
   const text = `${upper(name)} `
-  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy is read by position. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
-  const words: string[] = []
+  // Stryker disable next-line ArrayDeclaration: an element added here is not in upper case, so it holds no marker, and only the last word that names no copy or version is read by position. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
+  const runs: string[] = []
   // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
   let joined = ''
   // Stryker disable next-line StringLiteral: text put here precedes the first word, and markers match the end of a word. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
@@ -84,23 +84,34 @@ function wordsOf(name: string): { readonly words: string[]; readonly joined: str
     if (indexOf(WORD_CHARACTERS, character) !== -1) {
       word += character
     } else {
+      if (word !== '') append(runs, word)
       const kept = unnumbered(word)
-      if (kept !== '') {
-        append(words, kept)
-        joined += `${kept}_`
-      }
+      if (kept !== '') joined += `${kept}_`
       word = ''
     }
   }
-  return { words, joined }
+  return { runs, joined }
 }
 
-/** The word the last-word markers are compared with: the last that names no copy, or else none. */
-function stemOf(words: readonly string[]): string {
-  let end = words.length
-  while (includes(COPY_WORDS, ownValue(words, end - 1) as string)) end -= 1
-  // Stryker disable next-line StringLiteral: reached only when every word names a copy or none is left, and no marker ends the text put here. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
-  return (ownValue(words, end - 1) as string | undefined) ?? ''
+/**
+ * The word the last-word markers are compared with: the last that names neither a copy nor a
+ * version, or else none. A version is `V` with its number, in the same run or in the next one.
+ */
+function stemOf(runs: readonly string[]): string {
+  let numbered = false
+  for (let at = runs.length - 1; at >= 0; at -= 1) {
+    const run = ownValue(runs, at) as string
+    const word = unnumbered(run)
+    if (word === '') {
+      numbered = true
+    } else if ((word === 'V' && (numbered || run !== word)) || includes(COPY_WORDS, word)) {
+      numbered = false
+    } else {
+      return word
+    }
+  }
+  // Stryker disable next-line StringLiteral: reached only when every word names a copy or a version or none is left, and no marker ends the text put here. Held by secret-markers.spec.ts, 'what the equivalent mutants rest on'.
+  return ''
 }
 
 /**
@@ -113,7 +124,7 @@ function stemOf(words: readonly string[]): string {
  * @param variable - The environment variable name.
  * @returns True when a word ends with one of {@link SECRET_NAME_MARKERS_ANYWHERE}, or the name ends
  * with one of {@link SECRET_NAME_MARKERS_LAST}, leaving out any trailing `CURRENT`, `PREVIOUS`,
- * `NEXT`, `OLD` or `NEW`.
+ * `NEXT`, `OLD`, `NEW` or version such as `V2` or `V_2`.
  * @example
  * ```typescript
  * hasSecretMarker('JWT_KEY_PREVIOUS') // true
@@ -121,12 +132,12 @@ function stemOf(words: readonly string[]): string {
  * ```
  */
 export function hasSecretMarker(variable: string): boolean {
-  const { words, joined } = wordsOf(variable)
+  const { runs, joined } = wordsOf(variable)
   let left = SECRET_NAME_MARKERS_ANYWHERE.length
   while (left--) {
     if (indexOf(joined, `${SECRET_NAME_MARKERS_ANYWHERE[left] as string}_`) !== -1) return true
   }
-  const stem = stemOf(words)
+  const stem = stemOf(runs)
   for (let at = 0; at < SECRET_NAME_MARKERS_LAST.length; at += 1) {
     if (endsWith(stem, SECRET_NAME_MARKERS_LAST[at] as string)) return true
   }

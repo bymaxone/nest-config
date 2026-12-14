@@ -157,6 +157,47 @@ describe('copy words and digits', () => {
     }
   )
 
+  // A version word says which copy of a value a name holds, joined to its number or before it.
+  it.each([
+    'API_KEY_V2',
+    'JWT_KEY_V2',
+    'TOKEN_V10',
+    'API_KEY_V_2',
+    'api-key.v2',
+    'KEY_V2_PREVIOUS',
+    'KEY_PREVIOUS_V2',
+    'KEY_V_2_3',
+    'KEYS_V_2_CURRENT',
+    'APIKEY_V02'
+  ])('reads the word before the version in %s', (name) => {
+    expect(hasSecretMarker(name)).toBe(true)
+  })
+
+  // Only `V` with digits is a version: not `V` alone, not one glued to a word, not another word.
+  it.each([
+    'API_KEY_V',
+    'API_KEY_V_',
+    'API_KEY_V_CURRENT',
+    'API_KEY_V_CURRENT_2',
+    'API_KEY_V_V2',
+    'API_KEYV2',
+    'API_KEY_V2B',
+    'API_KEY_2V',
+    'API_KEY_REV_2',
+    'API_KEY_VERSION',
+    'V2'
+  ])('finds no marker in %s', (name) => {
+    expect(hasSecretMarker(name)).toBe(false)
+  })
+
+  // Only a word takes a place in the text the anywhere markers are read from.
+  it.each(['CONNECTION__STRING', 'CONNECTION_2_STRING', 'connection-.string'])(
+    'reads the two words of a marker as neighbours in %s',
+    (name) => {
+      expect(hasSecretMarker(name)).toBe(true)
+    }
+  )
+
   it.each(['PASS2X', 'PA2SS'])(
     'keeps the digits inside a word, so %s carries no marker',
     (name) => {

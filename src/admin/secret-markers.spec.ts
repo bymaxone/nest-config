@@ -190,6 +190,14 @@ describe('copy words and digits', () => {
     expect(hasSecretMarker(name)).toBe(false)
   })
 
+  // Only a word takes a place in the text the anywhere markers are read from.
+  it.each(['CONNECTION__STRING', 'CONNECTION_2_STRING', 'connection-.string'])(
+    'reads the two words of a marker as neighbours in %s',
+    (name) => {
+      expect(hasSecretMarker(name)).toBe(true)
+    }
+  )
+
   it.each(['PASS2X', 'PA2SS'])(
     'keeps the digits inside a word, so %s carries no marker',
     (name) => {

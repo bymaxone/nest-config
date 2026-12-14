@@ -7,13 +7,15 @@
  * those names. A title built from a value of a mutated file changes with the mutant, so the recorded
  * name selects no test.
  *
- * What it reads, in every spec of `src/`: the title of `it`, `test` and `describe`, and, for an
- * `.each` table, the columns the title prints. A file counts as mutated when the `mutate` globs of
+ * What it reads, in every spec of `src/`: the title of `it`, `test` and `describe`, and the table of
+ * `.each`. Of a literal or tagged-template table it reads the columns the title prints; a table built
+ * by an expression is read whole. A file counts as mutated when the `mutate` globs of
  * `stryker.config.json` select it, or when it re-exports one that does.
  *
- * The limit: the reading is static and follows names within one spec. A value laundered through a
- * helper file, returned by a `require`, pushed into a local array, or handed to the parameter of a
- * `.each` callback and printed by a nested title, is not followed.
+ * The limit: the reading is static and follows declarations within one spec. These are not followed:
+ * a value laundered through a helper file or returned by a `require`; one assigned or pushed after
+ * the declaration; one returned by a function stored in an array or property, even when a title
+ * calls it; and one handed to the parameter of a `.each` callback and printed by a nested title.
  *
  * Usage: node scripts/check-test-titles.mjs [--root <dir>]
  */
@@ -73,29 +75,31 @@ function carriesMutants(path, seen = new Set()) {
   )
 }
 
-/** The names `source` binds to values of a mutated file through its imports. */
+/** The identifiers `source` declares through imports of a mutated file. */
 function importedNames(source) {
-  const names = new Set()
+  const names = []
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || statement.importClause === undefined) continue
     const { isTypeOnly, name, namedBindings } = statement.importClause
     const path = resolveModule(source.fileName, statement.moduleSpecifier.text)
     if (isTypeOnly || !carriesMutants(path)) continue
-    if (name) names.add(name.text)
+    if (name) names.push(name)
     if (namedBindings === undefined) continue
-    if (ts.isNamespaceImport(namedBindings)) names.add(namedBindings.name.text)
-    else for (const e of namedBindings.elements) if (!e.isTypeOnly) names.add(e.name.text)
+    if (ts.isNamespaceImport(namedBindings)) names.push(namedBindings.name)
+    else for (const e of namedBindings.elements) if (!e.isTypeOnly) names.push(e.name)
   }
   return names
 }
 
-/** Tells whether an identifier names a property rather than reading a binding. */
-function isPropertyName(node) {
+/**
+ * The declaration an identifier reads, as the compiler scopes it: two bindings that share a name are
+ * two symbols. A shorthand property reads the binding, not the property it declares.
+ */
+function symbolOf(node, checker) {
   const { parent } = node
-  return (
-    (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) &&
-    parent.name === node
-  )
+  return ts.isShorthandPropertyAssignment(parent) && parent.name === node
+    ? checker.getShorthandAssignmentValueSymbol(parent)
+    : checker.getSymbolAtLocation(node)
 }
 
 /**
@@ -109,10 +113,10 @@ function isStoredFunction(node) {
 }
 
 /** The first tainted name an expression reads, in the functions it calls or declares too. */
-function reads(node, tainted) {
+function reads(node, scope) {
   if (isStoredFunction(node)) return undefined
-  if (ts.isIdentifier(node) && tainted.has(node.text) && !isPropertyName(node)) return node.text
-  return ts.forEachChild(node, (child) => reads(child, tainted))
+  if (ts.isIdentifier(node) && scope.tainted.has(symbolOf(node, scope.checker))) return node.text
+  return ts.forEachChild(node, (child) => reads(child, scope))
 }
 
 /** Takes the casts and parentheses off an expression. */
@@ -123,10 +127,10 @@ function unwrap(node) {
 }
 
 /** The expression a table names: itself, or the initializer of the constant it is. */
-function tableExpression(table, constants) {
+function tableExpression(table, { constants, checker }) {
   const inner = unwrap(table)
   if (!ts.isIdentifier(inner)) return inner
-  const declared = constants.get(inner.text)
+  const declared = constants.get(symbolOf(inner, checker))
   return declared === undefined ? inner : unwrap(declared)
 }
 
@@ -150,29 +154,29 @@ function placeholders(title) {
 }
 
 /** The tainted name a tagged-template table puts into a title naming the columns `keys`. */
-function templateReads(table, keys, tainted) {
+function templateReads(table, keys, scope) {
   if (!ts.isTemplateExpression(table)) return undefined
   const columns = table.head.text
     .trim()
     .split('|')
     .map((column) => column.trim())
   for (const [index, { expression }] of table.templateSpans.entries()) {
-    const name = keys.has(columns[index % columns.length]) && reads(expression, tainted)
+    const name = keys.has(columns[index % columns.length]) && reads(expression, scope)
     if (name) return name
   }
   return undefined
 }
 
 /** The tainted name that a table puts into its title, or `undefined`. */
-function tableReads(table, title, tainted, constants) {
+function tableReads(table, title, scope) {
   const wanted = placeholders(title.getText())
   if (wanted.printed === 0 && wanted.keys.size === 0) return undefined
-  if (ts.isTemplateLiteral(table)) return templateReads(table, wanted.keys, tainted)
-  const expression = tableExpression(table, constants)
-  if (!ts.isArrayLiteralExpression(expression)) return reads(expression, tainted)
+  if (ts.isTemplateLiteral(table)) return templateReads(table, wanted.keys, scope)
+  const expression = tableExpression(table, scope)
+  if (!ts.isArrayLiteralExpression(expression)) return reads(expression, scope)
   for (const row of expression.elements) {
     for (const cell of printedCells(row, wanted)) {
-      const name = reads(cell, tainted)
+      const name = reads(cell, scope)
       if (name !== undefined) return name
     }
   }
@@ -203,31 +207,33 @@ function testCall(node) {
 }
 
 /** Marks every name a binding pattern declares. */
-function bind(name, tainted) {
-  if (ts.isIdentifier(name)) tainted.add(name.text)
-  else name.elements.forEach((element) => element.name && bind(element.name, tainted))
+function bind(name, scope) {
+  if (ts.isIdentifier(name)) scope.tainted.add(symbolOf(name, scope.checker))
+  else name.elements.forEach((element) => element.name && bind(element.name, scope))
 }
 
-/** Adds the names a node binds to a tainted value: a constant, a function, a loop variable, a `forEach` parameter. */
-function spread(node, tainted, constants) {
+/** Binds what a node declares from a tainted value: a constant, a function, a loop variable, a `forEach` parameter. */
+function spread(node, scope) {
   if (ts.isVariableDeclaration(node) && node.initializer) {
-    if (ts.isIdentifier(node.name)) constants.set(node.name.text, node.initializer)
-    if (reads(node.initializer, tainted) !== undefined) bind(node.name, tainted)
+    if (ts.isIdentifier(node.name)) {
+      scope.constants.set(symbolOf(node.name, scope.checker), node.initializer)
+    }
+    if (reads(node.initializer, scope) !== undefined) bind(node.name, scope)
   }
   if (ts.isFunctionDeclaration(node) && node.name && node.body) {
-    if (reads(node.body, tainted) !== undefined) bind(node.name, tainted)
+    if (reads(node.body, scope) !== undefined) bind(node.name, scope)
   }
-  if (ts.isForOfStatement(node) && reads(node.expression, tainted) !== undefined) {
-    node.initializer.declarations?.forEach((declaration) => bind(declaration.name, tainted))
+  if (ts.isForOfStatement(node) && reads(node.expression, scope) !== undefined) {
+    node.initializer.declarations?.forEach((declaration) => bind(declaration.name, scope))
   }
   if (
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
     node.expression.name.text === 'forEach' &&
-    reads(node.expression.expression, tainted) !== undefined
+    reads(node.expression.expression, scope) !== undefined
   ) {
     const parameter = node.arguments[0]?.parameters?.[0]
-    if (parameter) bind(parameter.name, tainted)
+    if (parameter) bind(parameter.name, scope)
   }
 }
 
@@ -237,32 +243,31 @@ function walk(node, visit) {
   ts.forEachChild(node, (child) => walk(child, visit))
 }
 
-/** The names of `source` that carry a mutated value, and the initializers of its constants. */
-function bindings(source) {
-  const tainted = importedNames(source)
-  const constants = new Map()
+/** The declarations of `source` that carry a mutated value, and the initializers of its constants. */
+function bindings(source, checker) {
+  const scope = { checker, tainted: new Set(), constants: new Map() }
+  for (const name of importedNames(source)) bind(name, scope)
   let known
   // Repeated until nothing is added: a declaration may stand below the one that reads it.
   do {
-    known = tainted.size
-    walk(source, (node) => spread(node, tainted, constants))
-  } while (tainted.size > known)
-  return { tainted, constants }
+    known = scope.tainted.size
+    walk(source, (node) => spread(node, scope))
+  } while (scope.tainted.size > known)
+  return scope
 }
 
 /** Every title of one spec that carries a value of a mutated file. */
-function inspect(path) {
-  const source = parse(path)
-  const { tainted, constants } = bindings(source)
+function inspect(source, checker) {
+  const scope = bindings(source, checker)
   const found = []
   walk(source, (node) => {
     const call = testCall(node)
     if (call) {
       const name =
-        reads(call.title, tainted) ??
-        (call.table && tableReads(call.table, call.title, tainted, constants))
+        reads(call.title, scope) ?? (call.table && tableReads(call.table, call.title, scope))
       const { line } = source.getLineAndCharacterOfPosition(call.title.getStart())
-      if (name !== undefined) found.push({ file: relative(root, path), line: line + 1, name })
+      if (name !== undefined)
+        found.push({ file: relative(root, source.fileName), line: line + 1, name })
     }
   })
   return found
@@ -272,7 +277,10 @@ const specs = readdirSync(join(root, 'src'), { recursive: true })
   .filter((name) => /\.(spec|test)\.ts$/.test(name))
   .sort()
   .map((name) => join(root, 'src', name))
-const problems = specs.flatMap(inspect)
+// One program over the specs alone: it scopes their names and resolves no import.
+const program = ts.createProgram(specs, { noLib: true, noResolve: true, types: [] })
+const checker = program.getTypeChecker()
+const problems = specs.flatMap((path) => inspect(program.getSourceFile(path), checker))
 
 if (specs.length === 0) {
   console.error('✖ no spec found under src/, so no title was read')

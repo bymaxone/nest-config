@@ -68,7 +68,15 @@ const refused = {
   'a local arrow called by a title':
     'const label = (i) => MARKERS[i]\nit(`keeps ${label(0)}`, () => {})',
   'a function declared below the title that calls it':
-    'it(label(), () => {})\nfunction label() {\n  return MARKERS[0]\n}'
+    'it(label(), () => {})\nfunction label() {\n  return MARKERS[0]\n}',
+  'a table whose name a later block declares again':
+    "describe('a', () => {\n  const ROWS = [[MARKERS[0]]]\n  it.each(ROWS)('keeps %s', () => {})\n})\ndescribe('b', () => {\n  const ROWS = [['x']]\n  it.each(ROWS)('keeps %s', () => {})\n})",
+  'a shorthand property of an object row':
+    "const name = MARKERS[0]\nit.each([{ name }])('keeps $name', () => {})",
+  'a name destructured from an imported value':
+    'const [first] = MARKERS\nit(`keeps ${first}`, () => {})',
+  'a member of a namespace import':
+    "import * as lists from './lists'\nit('keeps ' + lists.MARKERS[0], () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -104,7 +112,13 @@ const accepted = {
   'a named column that is not printed':
     "it.each([{ name: 'a', value: MARKERS[0] }])('keeps $name', () => {})",
   'a title with no placeholder over an imported table': "it.each(MARKERS)('keeps it', () => {})",
-  'a property that shares an imported name': "it('keeps ' + process.MARKERS, () => {})"
+  'a property that shares an imported name': "it('keeps ' + process.MARKERS, () => {})",
+  'a table whose name a later block binds to an imported value':
+    "describe('a', () => {\n  const ROWS = [['x']]\n  it.each(ROWS)('keeps %s', () => {})\n})\ndescribe('b', () => {\n  const ROWS = [MARKERS[0]]\n  it('keeps it', () => ROWS)\n})",
+  'a title name that a test body also binds to an imported value':
+    "it('keeps the list', () => {\n  const name = MARKERS[0]\n  return name\n})\nfor (const name of ['a']) {\n  it(`keeps ${name}`, () => {})\n}",
+  'a parameter that shadows an imported name':
+    "for (const value of ['a']) {\n  const label = (MARKERS) => MARKERS\n  it(`keeps ${label(value)}`, () => {})\n}"
 }
 
 for (const [name, body] of Object.entries(accepted)) {

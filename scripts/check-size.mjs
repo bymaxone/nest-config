@@ -28,6 +28,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // when the artifact shrinks.
 //
 // Calibration history (newest first):
+//   - The admin subpath measures 4.69 KiB brotli (4804 bytes): the subpath below plus the version word of the
+//     secret-name rule. The budget, 4834 bytes (4.72 KiB), is that measurement plus 30 bytes.
 //   - The internal subpath measures 14.63 KiB brotli (14979 bytes): the engine below plus the schema record and
 //     the exports the admin subpath imports. The budget, 15009 bytes (14.66 KiB), is that measurement plus 30
 //     bytes.
@@ -137,7 +139,7 @@ const BUDGETS = [
   { name: 'root (schema, module, service)', path: 'dist/index.mjs', brotli: 5.25 * 1024 },
   { name: 'internal (validation engine)', path: 'dist/internal/index.mjs', brotli: 15009 },
   { name: 'testing (test doubles)', path: 'dist/testing/index.mjs', brotli: 7 * 1024 },
-  { name: 'admin (configuration description)', path: 'dist/admin/index.mjs', brotli: 4756 }
+  { name: 'admin (configuration description)', path: 'dist/admin/index.mjs', brotli: 4834 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

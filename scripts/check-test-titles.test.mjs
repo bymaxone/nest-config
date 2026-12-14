@@ -109,7 +109,12 @@ const refused = {
   'an array row in a table that is not all arrays':
     "it.each([['a', MARKERS[0]], 'b'])('keeps %s', () => {})",
   'a row printed by a second %#': "it.each(MARKERS)('keeps %# %#', () => {})",
-  'a placeholder written with an escape': "it.each(MARKERS)('keeps \\u0025s', () => {})"
+  'a placeholder written with an escape': "it.each(MARKERS)('keeps \\u0025s', () => {})",
+  'a title built from two literals': "it.each(MARKERS)('keeps %' + 's', () => {})",
+  'a title built around a substitution': "it.each(MARKERS)(`keeps ${'%'}s`, () => {})",
+  'a cell after a spread in its row':
+    "it.each([[...[], 'a', MARKERS[0]]])('keeps %s %s', () => {})",
+  'a property that a row spreads in': "it.each([{ ...{ a: MARKERS[0] } }])('keeps $a', () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {
@@ -144,6 +149,8 @@ const accepted = {
     "it('keeps the list', () => {\n  expect(MARKERS).toHaveLength(1)\n})",
   'an imported value in a column the title does not print':
     "it.each([['a', MARKERS[0]]])('keeps %s, 100%%', () => {})",
+  'an unprinted column of a row that carries a cast':
+    "it.each([['a', MARKERS[0]] as const])('keeps %s', () => {})",
   'a named column that is not printed':
     "it.each([{ name: 'a', value: MARKERS[0] }])('keeps $name', () => {})",
   'a title with no placeholder over an imported table': "it.each(MARKERS)('keeps it', () => {})",

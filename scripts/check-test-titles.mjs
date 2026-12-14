@@ -37,7 +37,7 @@ const SELF_NAME = '@bymax-one/nest-config'
 const ITERATORS = new Set(['forEach', 'map', 'flatMap'])
 const TEST_FUNCTIONS = new Set(['it', 'test', 'describe', 'fit', 'xit', 'xtest', 'xdescribe'])
 /** A conversion that prints the next argument of a row; `%%` and `%#` print none. */
-const CONVERSION_RE = /%%|%[psdifjo]/g
+const CONVERSION_RE = /%%|%[psdifjoO]/g
 
 const rootFlag = process.argv.indexOf('--root')
 const root = resolve(
@@ -149,8 +149,16 @@ function declaredExpression(node, { constants, checker }) {
   return declared === undefined ? inner : unwrap(declared)
 }
 
-/** The parts of one row of a literal table that a title with these placeholders prints. */
-function printedCells(row, { printed, keys }) {
+/**
+ * Tells whether a title prints the column `name`. Jest looks for each key of a row in the title, so
+ * any text can name a column.
+ */
+function prints(title, name) {
+  return title.includes(`$${name}`)
+}
+
+/** The parts of one row of a literal table that this title prints. */
+function printedCells(row, { title, printed }) {
   if (ts.isArrayLiteralExpression(row)) {
     const spread = row.elements.some((element) => ts.isSpreadElement(element))
     return spread ? [row] : row.elements.slice(0, printed)
@@ -158,26 +166,19 @@ function printedCells(row, { printed, keys }) {
   if (!ts.isObjectLiteralExpression(row) || printed > 0) return [row]
   // A property is left out only when its key is written as a name the title does not print.
   return row.properties.filter(
-    ({ name }) => name === undefined || ts.isComputedPropertyName(name) || keys.has(name.text)
+    ({ name }) => name === undefined || ts.isComputedPropertyName(name) || prints(title, name.text)
   )
 }
 
-/** What the placeholders of a title print: a count of arguments and the named columns. */
-function placeholders(title) {
-  const printed = (title.match(CONVERSION_RE) ?? []).filter((found) => found !== '%%').length
-  const keys = new Set([...title.matchAll(/\$([\p{L}_][\p{L}\p{N}_]*)/gu)].map((found) => found[1]))
-  return { printed, keys }
-}
-
-/** The tainted name a tagged-template table puts into a title naming the columns `keys`. */
-function templateReads(table, keys, scope) {
+/** The tainted name a tagged-template table puts into a title. */
+function templateReads(table, title, scope) {
   if (!ts.isTemplateExpression(table)) return undefined
   const columns = table.head.text
     .trim()
     .split('|')
     .map((column) => column.trim())
   for (const [index, { expression }] of table.templateSpans.entries()) {
-    const name = keys.has(columns[index % columns.length]) && reads(expression, scope)
+    const name = prints(title, columns[index % columns.length]) && reads(expression, scope)
     if (name) return name
   }
   return undefined
@@ -185,9 +186,11 @@ function templateReads(table, keys, scope) {
 
 /** The tainted name that a table puts into its title, or `undefined`. */
 function tableReads(table, title, scope) {
-  const wanted = placeholders(declaredExpression(title, scope).getText())
-  if (wanted.printed === 0 && wanted.keys.size === 0) return undefined
-  if (ts.isTemplateLiteral(table)) return templateReads(table, wanted.keys, scope)
+  const text = declaredExpression(title, scope).getText()
+  const printed = (text.match(CONVERSION_RE) ?? []).filter((found) => found !== '%%').length
+  if (printed === 0 && !text.includes('$')) return undefined
+  if (ts.isTemplateLiteral(table)) return templateReads(table, text, scope)
+  const wanted = { title: text, printed }
   const expression = declaredExpression(table, scope)
   if (!ts.isArrayLiteralExpression(expression)) return reads(expression, scope)
   for (const row of expression.elements) {

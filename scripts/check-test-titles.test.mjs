@@ -98,7 +98,12 @@ const refused = {
   'a column named with a letter outside ASCII':
     "it.each([{ é: MARKERS[0] }])('keeps $é', () => {})",
   'a title constant read through a non-null assertion':
-    "const TITLE = 'marker %s'\nit.each(MARKERS)(TITLE!, () => {})"
+    "const TITLE = 'marker %s'\nit.each(MARKERS)(TITLE!, () => {})",
+  'a column whose name is not an identifier':
+    "it.each([{ 'env-key': MARKERS[0] }])('keeps $env-key', () => {})",
+  'a tagged column whose name is not an identifier':
+    "it.each`\n  env-key\n  ${MARKERS[0]}\n`('keeps $env-key', () => {})",
+  'a row printed through %O': "it.each(MARKERS)('keeps %O', () => {})"
 }
 
 for (const [name, body] of Object.entries(refused)) {

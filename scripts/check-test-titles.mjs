@@ -153,43 +153,60 @@ function declaredExpression(node, { constants, checker }) {
  * one literal that cannot print it, and any other title can print anything.
  */
 function printable(title) {
-  if (!ts.isStringLiteralLike(title)) return { count: Infinity, refers: [], names: () => true }
+  if (!ts.isStringLiteralLike(title)) {
+    return { count: Infinity, fills: true, printed: () => undefined }
+  }
+  const unescaped = title.text.replaceAll('%%', '')
+  // Jest fills a row by position only where the title holds one of these. Otherwise a table of
+  // objects is read through the `$` references.
+  const fills = /%[#Odfijops]/.test(unescaped)
   // Jest writes the row number over the first `%#` and the first `%$`. Every other conversion it
   // fills takes one `%` outside a `%%` pair.
-  const text = title.text.replaceAll('%%', '').replace('%#', '').replace('%$', '')
+  const rest = unescaped.replace('%#', '').replace('%$', '')
   // A second `%#` takes no value of its own, and every value of the row is then appended.
-  const count = text.includes('%#') ? Infinity : text.split('%').length - 1
-  // The word after each `$`. Where one is no key of a row, Jest can print the whole row for it.
-  const refers = Array.from(title.text.matchAll(/\$(\w*)/g), ([, word]) => word)
-  return { count, refers, names: (name) => title.text.includes(`$${name}`) }
+  const count = rest.includes('%#') ? Infinity : rest.split('%').length - 1
+  return { count, fills, printed: (keys) => printedKeys(title.text, keys) }
+}
+
+/**
+ * The keys of a row that a title's `$` references print, or `undefined` where one prints the whole
+ * row. Jest matches the row's own keys, longest first, runs on over word characters and dots, and
+ * prints the whole row when the first segment of that path is no key. Any other `$` stays as written.
+ */
+function printedKeys(title, keys) {
+  const longest = keys.filter(Boolean).sort((a, b) => b.length - a.length)
+  if (longest.length === 0) return new Set()
+  const names = longest.map((key) => key.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&'))
+  const references = new RegExp(`\\$(${names.join('|')})[.\\w]*`, 'g')
+  const heads = Array.from(title.matchAll(references), ([match]) => match.slice(1).split('.')[0])
+  return heads.every((head) => head !== '' && keys.includes(head)) ? new Set(heads) : undefined
 }
 
 /**
  * The parts of one row of a literal table that a title can print. `positional` tells that every row
  * is an array: otherwise Jest passes an array row as a single argument.
  */
-function printedCells(row, { count, refers, names, positional }) {
+function printedCells(row, { count, fills, printed, positional }) {
   if (ts.isArrayLiteralExpression(row)) {
     const whole = !positional || row.elements.some((element) => ts.isSpreadElement(element))
     return whole ? [row] : row.elements.slice(0, count)
   }
-  if (!ts.isObjectLiteralExpression(row) || count > 0) return [row]
+  if (!ts.isObjectLiteralExpression(row) || fills) return [row]
   const keys = row.properties.map(({ name }) => name?.text)
-  if (!refers.every((word) => keys.includes(word))) return [row]
-  // A property is left out only when its key is written as a name the title cannot print.
-  return row.properties.filter(
-    ({ name }) => name === undefined || ts.isComputedPropertyName(name) || names(name.text)
-  )
+  // A spread or a computed property hides which keys the row has.
+  const wanted = keys.includes(undefined) ? undefined : printed(keys)
+  return wanted === undefined ? [row] : row.properties.filter((_, index) => wanted.has(keys[index]))
 }
 
 /** The tainted name a tagged-template table puts into a title. */
-function templateReads(table, { refers, names }, scope) {
+function templateReads(table, { printed }, scope) {
   if (!ts.isTemplateExpression(table)) return undefined
   // Jest takes every space out of the headings.
   const columns = table.head.text.replace(/\s/g, '').split('|')
-  const whole = !refers.every((word) => columns.includes(word))
+  const wanted = printed(columns)
   for (const [index, { expression }] of table.templateSpans.entries()) {
-    const name = (whole || names(columns[index % columns.length])) && reads(expression, scope)
+    const shown = wanted === undefined || wanted.has(columns[index % columns.length])
+    const name = shown && reads(expression, scope)
     if (name) return name
   }
   return undefined

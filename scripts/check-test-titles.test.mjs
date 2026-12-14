@@ -125,6 +125,12 @@ const refused = {
     "it.each([{ 'a.b': 'x', value: MARKERS[0] }])('keeps $a.b', () => {})",
   'a tagged row printed by a reference that is no column':
     "it.each`\n  name | value\n  ${'a'} | ${MARKERS[0]}\n`('keeps $names', () => {})",
+  'a tagged column named by a title built from two literals':
+    "it.each`\n  name\n  ${MARKERS[0]}\n`('keeps $' + 'name', () => {})",
+  'a key that a shorter key is the start of':
+    "it.each([{ a: 'x', 'a-b': MARKERS[0] }])('keeps $a-b', () => {})",
+  'a key that holds a pattern character':
+    "it.each([{ 'a+b': MARKERS[0] }])('keeps $a+b', () => {})",
   'a cell past the count, appended by a second %#':
     "it.each([['a', 'b', MARKERS[0]]])('keeps %# %#', () => {})"
 }
@@ -167,6 +173,16 @@ const accepted = {
     "it.each([['a', MARKERS[0]]])('case %# %s', () => {})",
   'an unprinted column after the row number written as %$':
     "it.each([['a', MARKERS[0]]])('case %$ %s', () => {})",
+  'an unprinted column beside the row index written as $#':
+    "it.each([{ name: 'a', value: MARKERS[0] }])('$# keeps $name', () => {})",
+  'a tagged unprinted column beside the row index written as $#':
+    "it.each`\n  name | value\n  ${'a'} | ${MARKERS[0]}\n`('$# keeps $name', () => {})",
+  'an unprinted column beside a key that is not an identifier':
+    "it.each([{ 'env-key': 'a', value: MARKERS[0] }])('keeps $env-key', () => {})",
+  'an unprinted column beside a dollar that names no key':
+    "it.each([{ name: 'a', value: MARKERS[0] }])('costs $5 $name', () => {})",
+  'an unprinted column beside a percent sign that fills nothing':
+    "it.each([{ name: 'a', value: MARKERS[0] }])('100% of $name', () => {})",
   'an unprinted column beside a path into a printed one':
     "it.each([{ name: { first: 'a' }, value: MARKERS[0] }])('keeps $name.first', () => {})",
   'a named column that is not printed':

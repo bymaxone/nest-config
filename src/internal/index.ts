@@ -20,6 +20,7 @@
 // identity-sensitive.
 export { BymaxConfigModule } from '../config.module'
 export { ConfigService } from '../config.service'
+export { BYMAX_CONFIG_CAPABILITIES } from '../config.capabilities'
 export { BYMAX_CONFIG, BYMAX_CONFIG_OPTIONS, BYMAX_CONFIG_PROVENANCE } from '../config.tokens'
 export type { ConfigProvenance } from '../config.tokens'
 export { provenanceOf, schemaOf } from '../provenance'

@@ -36,6 +36,12 @@ allowBuilds:
   # spec sends no usage report, so the install script is not needed.
   '@apollo/protobufjs': false
 
+# A devDependency of this family pinned to the release that defines the capability contract the
+# specs hold this package to, admitted before the release age it would otherwise wait out. It is
+# never installed by a consumer.
+minimumReleaseAgeExclude:
+  - '@bymax-one/nest-core@1.8.3'
+
 # Forced versions for vulnerable transitive dev dependencies. These live here and
 # NOT in package.json: pnpm 11 no longer reads the `pnpm` field of package.json, so
 # an override placed there does nothing — it warns, but it does nothing.

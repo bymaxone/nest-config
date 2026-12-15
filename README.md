@@ -97,7 +97,7 @@ minimal.
 
 | Subpath      | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.`          | `BymaxConfigModule`, `ConfigService`, `defineEnv`, `resolveSourceNames`, the DI tokens, `BymaxConfigValidationError`, `ConfigErrorCode` and every option type                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `.`          | `BymaxConfigModule`, `ConfigService`, `defineEnv`, `resolveSourceNames`, the DI tokens, `BymaxConfigValidationError`, `ConfigErrorCode`, `BYMAX_CONFIG_CAPABILITIES` and every option type                                                                                                                                                                                                                                                                                                                                                                                           |
 | `./testing`  | `configTestingModule`, `createTestConfig` — a validated config for a test without booting the application's own                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `./admin`    | `BymaxConfigAdminModule`, `ConfigDescriptionService` and the classification helpers: the validated configuration described without its secrets. See [Describing the configuration](#-describing-the-configuration-to-an-administrator)                                                                                                                                                                                                                                                                                                                                               |
 | `./internal` | The shared runtime the entry points build on. **Not public API**: it is in the `exports` map because it has to resolve at runtime, not because it is meant to be imported, and it carries no compatibility promise: any export can change in any release. What it holds besides the root's exports is listed in `src/internal/index.ts`. `libraryError` builds the errors the guards pass through unchanged, so code that imports it can forge them: the brand protects against an ordinary throw of the public error class, not against code that deliberately imports this subpath |
@@ -708,6 +708,23 @@ The parameter types of the registration methods are `BymaxConfigAdminForRootOpti
 `BymaxConfigAdminForRootAsyncOptions`, over `BymaxConfigAdminModuleOptions`.
 
 ---
+
+## 📣 Capabilities
+
+`BymaxConfigModule` registers a provider that describes this package to a host collecting capability
+contributions, such as `@bymax-one/nest-core` with `capabilities: { enabled: true }`. Wiring the module is
+all it takes: there is nothing to import and no option. This package does not depend on that one, and
+without such a host the provider does nothing.
+
+`BYMAX_CONFIG_CAPABILITIES` is the frozen list of the names it can contribute:
+
+| Name     | Meaning                                                | When enabled                             | Public |
+| -------- | ------------------------------------------------------ | ---------------------------------------- | ------ |
+| `config` | The application's configuration is validated by schema | Whenever `BymaxConfigModule` is wired in | No     |
+
+The contribution never carries a configuration value, a variable name or a path of your schema.
+Registering the module more than once still contributes once. A host gives `config` to one contributor, so
+a contributor of yours that claims it, or a name under `config.`, fails its boot: name your own under `app.`.
 
 ## 🏗️ Architecture
 

@@ -15,6 +15,8 @@ as the GitHub Release body, so each released version needs a matching
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Added
 
 - **`BymaxConfigModule` reports the `config` capability.** It registers a provider a host of capability
@@ -1428,6 +1430,7 @@ have regressed from. They are kept because the reasoning is worth having.
 [1.2.21]: https://github.com/bymaxone/nest-config/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/bymaxone/nest-config/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/bymaxone/nest-config/compare/v1.2.18...v1.2.19
-[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-config/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/bymaxone/nest-config/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/bymaxone/nest-config/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bymaxone/nest-config/compare/v1.4.0...v1.5.0

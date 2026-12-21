@@ -30,6 +30,9 @@ jobs:
       node-version: '26'
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all
+      # The type-resolution check, the consumer load and the size budget, run on the packed tarball.
+      # release.yml runs the same script.
+      package-gates-command: pnpm check:package
       # Typecheck and unit tests again with each named peer at the lowest version its declared
       # range admits, so the declared floor is a version the suite has run against.
       peer-floor: zod @nestjs/common @nestjs/core

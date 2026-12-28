@@ -109,18 +109,20 @@ function loadTypeScript(root) {
   return createRequire(join(root, 'package.json'))('typescript')
 }
 
-/** How long `git ls-files` may run before it is killed. */
-const LISTING_TIMEOUT_MS = 120_000
+/**
+ * Limits on a short child process. A hung one is killed outright, since a child can ignore SIGTERM,
+ * and a synchronous call then throws ETIMEDOUT. The test command has its own limit, RUN_TIMEOUT_MS.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
 
 /** Paths, relative to the root, of the tracked files that may hold a table. */
 function candidateFiles(root, src, only) {
   // A listing that hangs, fails or is killed throws and ends the run with exit 2; it must never
   // read as an empty listing, which would report "no table" with exit 0.
   const listing = execFileSync('git', ['ls-files', '-z', '--', src], {
+    ...CHILD_LIMITS,
     cwd: root,
-    encoding: 'utf8',
-    timeout: LISTING_TIMEOUT_MS,
-    killSignal: 'SIGKILL'
+    encoding: 'utf8'
   })
   return listing
     .split('\0')
@@ -485,6 +487,11 @@ async function survivorsOf(ts, root, files, command) {
   const onSignal = () => {
     stopRunning()
     restore()
+    // The run has to stop at once, so this one exit stays. The line is fixed and short, and it is
+    // true before any file was mutated too: the file is then still as it was.
+    process.stderr.write(
+      'Interrupted: the run was stopped and the source file is back to its original text.\n'
+    )
     process.exit(EXIT_USAGE)
   }
   process.once('SIGINT', onSignal)
@@ -526,7 +533,8 @@ async function main() {
     process.stderr.write(
       'Usage: node scripts/mutate-const-tables.mjs [options] -- <command> [args...]\n'
     )
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
+    return
   }
   const files = candidateFiles(root, src, only)
   const survivors = await survivorsOf(loadTypeScript(root), root, files, command)
@@ -534,7 +542,8 @@ async function main() {
   // A run that tested nothing must not read as a run that killed everything.
   if (mutants === 0 && only !== '') {
     process.stderr.write(`No \`as const\` table matched --only "${only}"; nothing was tested.\n`)
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
+    return
   }
   if (mutants === 0) {
     console.log('There is no `as const` table to mutate; nothing was tested.')
@@ -576,5 +585,5 @@ function isEntryPoint() {
 if (isEntryPoint())
   main().catch((error) => {
     process.stderr.write(`${error.message}\n`)
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
   })

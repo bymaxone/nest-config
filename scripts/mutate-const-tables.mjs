@@ -115,6 +115,10 @@ function loadTypeScript(root) {
  */
 const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
 
+/** The one line printed when SIGINT or SIGTERM stops a run, after the source file is restored. */
+const INTERRUPTED =
+  'Interrupted: the run was stopped and the source file is back to its original text.\n'
+
 /** Paths, relative to the root, of the tracked files that may hold a table. */
 function candidateFiles(root, src, only) {
   // A listing that hangs, fails or is killed throws and ends the run with exit 2; it must never
@@ -489,9 +493,7 @@ async function survivorsOf(ts, root, files, command) {
     restore()
     // The run has to stop at once, so this one exit stays. The line is fixed and short, and it is
     // true before any file was mutated too: the file is then still as it was.
-    process.stderr.write(
-      'Interrupted: the run was stopped and the source file is back to its original text.\n'
-    )
+    process.stderr.write(INTERRUPTED)
     process.exit(EXIT_USAGE)
   }
   process.once('SIGINT', onSignal)

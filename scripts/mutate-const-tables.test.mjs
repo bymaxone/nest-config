@@ -524,7 +524,7 @@ test('a run without --only in a repository with no table exits 0 and says so', (
 
 // Scenario: git fails, or dies from a signal, when listing files. Rule: the run ends with exit 2 and a message, never as no table with exit 0.
 test('a file listing that fails or is killed ends the run with exit 2, never as "no table"', () => {
-  // The time bound itself (120 s) is not reached here; this pins what a failed listing does.
+  // The time bound is not reached here; this pins what a failed listing does.
   for (const body of ['process.exitCode = 1', "process.kill(process.pid, 'SIGKILL')"]) {
     const root = repositoryWithTable()
     try {

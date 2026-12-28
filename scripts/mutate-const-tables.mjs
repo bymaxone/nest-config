@@ -374,7 +374,8 @@ const JEST_WORD = /(^|\/)jest(\.js)?$/
 /** Whether `scripts.<name>` of the package.json at `root` has a word that names jest. */
 function scriptStartsJest(root, name) {
   try {
-    const script = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.[name]
+    const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {}
+    const script = Object.entries(scripts).find(([key]) => key === name)?.[1]
     return typeof script === 'string' && script.split(/\s+/).some((word) => JEST_WORD.test(word))
   } catch {
     return false
@@ -392,7 +393,7 @@ function jestArgumentsFrom(root, command) {
   if (named !== -1) return named + 1
   if (command[0] !== 'pnpm') return -1
   const at = command[1] === 'run' ? 2 : 1
-  const name = command[at]
+  const name = command.at(at)
   return name !== undefined && !name.startsWith('-') && scriptStartsJest(root, name) ? at + 1 : -1
 }
 

@@ -594,6 +594,30 @@ test('a file listing that hangs is killed at its limit and ends the run with exi
   }
 })
 
+/**
+ * Whether `pid` is still executing. A killed process that nobody has reaped yet, which is what an
+ * orphan is in a container whose PID 1 does not reap, still answers signal 0, so on Linux the state
+ * in /proc decides: Z (zombie) and X (dead) are gone. The state is the first field after the last
+ * `)`, because the command name sits in parentheses and may itself contain one. Elsewhere the
+ * signal alone decides.
+ */
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if (error.code === 'ESRCH') return false
+    throw error
+  }
+  if (process.platform !== 'linux') return true
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    return !['Z', 'X'].includes(stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3))
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ESRCH') return false
+    throw error
+  }
+}
+
 // Scenario: a test command ignores SIGTERM and never ends, and so does a child of its own.
 // Rule: the run limit kills the whole process group with SIGKILL, so the verdict is a timeout
 // and neither process is left running.
@@ -608,20 +632,12 @@ test('a command that ignores SIGTERM, with a child that does too, is a timeout a
   `
   try {
     assert.equal(await verdict([process.execPath, '-e', script, '--']), 'timeout')
-    const alive = (pid) => {
-      try {
-        process.kill(pid, 0)
-        return true
-      } catch (error) {
-        return error.code !== 'ESRCH'
-      }
-    }
     const running = JSON.parse(readFileSync(pids, 'utf8'))
     assert.equal(running.length, 2)
-    for (let wait = 0; wait < 60 && running.some(alive); wait += 1) {
+    for (let wait = 0; wait < 60 && running.some(isRunning); wait += 1) {
       await new Promise((resolveWait) => setTimeout(resolveWait, 50))
     }
-    assert.deepEqual(running.filter(alive), [], 'a process of the command outlived the run')
+    assert.deepEqual(running.filter(isRunning), [], 'a process of the command outlived the run')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -683,9 +699,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
         )
         run.child.kill(signal)
         assert.deepEqual(await run.closed, { status: 2, signal: null }, run.stderr)
-        assert.match(
+        assert.equal(
           run.stderr,
-          /^Interrupted: the run was stopped and the source file is back to its original text\.$/m
+          'Interrupted: the run was stopped and the source file is back to its original text.\n'
         )
         assert.equal(readFileSync(join(root, 'src', 't.ts'), 'utf8'), TABLE_TEXT)
       } finally {

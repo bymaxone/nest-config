@@ -211,6 +211,57 @@ describe('mutate-const-tables', () => {
     expect(result.status).toBe(0)
   })
 
+  // A run that tested nothing must not read as a run that killed everything.
+  it('should say there was no table to mutate, and exit 0, when no --only was given', () => {
+    const root = repo({ 'src/table.ts': 'export const U = { z: 1 }\n' }, [])
+
+    const result = run(root)
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('There is no `as const` table to mutate; nothing was tested.')
+    expect(result.stdout).not.toContain('Every mutant')
+    expect(seen(root)).toHaveLength(0)
+  })
+
+  it.each([
+    ['a path that does not exist', 'no-such-path'],
+    ['a file with no `as const` table', 'plain']
+  ])('should exit 2 and name --only when it matches %s', (_name, only) => {
+    const root = repo({ 'src/plain.ts': 'export const U = { z: 1 }\n', 'src/table.ts': TABLE }, [])
+
+    const result = run(root, ['--only', only, ...CHECKER])
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain(
+      `No \`as const\` table matched --only "${only}"; nothing was tested.`
+    )
+    expect(result.stdout).not.toContain('Every mutant')
+    expect(seen(root)).toHaveLength(0)
+  })
+
+  it('should count the killed mutants and the files on success', () => {
+    const root = repo({ 'src/one.ts': TABLE, 'src/two.ts': TABLE.replace('T', 'U') }, [
+      'a: 1',
+      'b: 2'
+    ])
+
+    const result = run(root)
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain(
+      'Every mutant of every `as const` table was killed. 8 mutants in 2 files.'
+    )
+  })
+
+  it('should count one file and one mutant in the singular', () => {
+    const root = repo({ 'src/one.ts': "export const T = ['a'] as const\n" }, ["'a'"])
+
+    const result = run(root, ['--only', 'one', ...CHECKER])
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('was killed. 1 mutant in 1 file.')
+  })
+
   // Specs, tests, declaration files and barrels never hold a table worth mutating.
   it.each(['src/a.spec.ts', 'src/a.test.ts', 'src/a.d.ts', 'src/index.ts'])(
     'should skip %s',

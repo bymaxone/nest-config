@@ -57,8 +57,10 @@
  * Example: node scripts/mutate-const-tables.mjs --only default-ttls -- pnpm exec jest \
  *   --config jest.mutants.config.ts --findRelatedTests {file} --coverage=false --silent
  *
- * Exit codes: 0 every mutant was killed (or there is no table), 1 at least one survived, crashed,
- * timed out or failed to load, 2 usage error, a command that fails on an unmutated file, a file
+ * Exit codes: 0 every mutant was killed (the message says how many, in how many files) or, without
+ * `--only`, there is no table to mutate (the message says so), 1 at least one survived, crashed,
+ * timed out or failed to load, 2 usage error, an `--only` that matched no `as const` table (a run
+ * that tested nothing is not a success), a command that fails on an unmutated file, a file
  * edited before its turn, or a run stopped by SIGINT or SIGTERM.
  */
 
@@ -418,6 +420,7 @@ async function survivorsOf(ts, root, files, command) {
   survivors.crashOnly = crashOnly
   survivors.loadFailures = loadFailures
   survivors.timeouts = timeouts
+  survivors.tested = { mutants: 0, files: 0 }
   let restore = () => undefined
   const onSignal = () => {
     stopRunning()
@@ -432,6 +435,10 @@ async function survivorsOf(ts, root, files, command) {
       return { file, checked, mutants: mutantsOf(ts, file, checked) }
     })
     .filter(({ mutants }) => mutants.length > 0)
+  survivors.tested = {
+    mutants: targets.reduce((sum, { mutants }) => sum + mutants.length, 0),
+    files: targets.length
+  }
   // Every file is checked before any is mutated: a run that cannot judge one does not start.
   for (const { file } of targets) await requirePassing(root, command, file)
   for (const { file, checked, mutants } of targets) {
@@ -470,6 +477,16 @@ async function main() {
   }
   const files = candidateFiles(root, src, only)
   const survivors = await survivorsOf(loadTypeScript(root), root, files, command)
+  const { mutants, files: tableFiles } = survivors.tested
+  // A run that tested nothing must not read as a run that killed everything.
+  if (mutants === 0 && only !== '') {
+    process.stderr.write(`No \`as const\` table matched --only "${only}"; nothing was tested.\n`)
+    process.exit(EXIT_USAGE)
+  }
+  if (mutants === 0) {
+    console.log('There is no `as const` table to mutate; nothing was tested.')
+    return
+  }
   for (const m of survivors.crashOnly) console.log(`CRASH-ONLY (not a kill)  ${m.kind}  ${m.label}`)
   for (const m of survivors.loadFailures)
     console.log(`LOAD-FAILURE (not a kill, prove by hand)  ${m.kind}  ${m.label}`)
@@ -477,7 +494,10 @@ async function main() {
   const unjudged =
     survivors.crashOnly.length + survivors.loadFailures.length + survivors.timeouts.length
   if (survivors.length === 0 && unjudged === 0) {
-    console.log('Every mutant of every `as const` table was killed.')
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+    console.log(
+      `Every mutant of every \`as const\` table was killed. ${plural(mutants, 'mutant')} in ${plural(tableFiles, 'file')}.`
+    )
     return
   }
   if (survivors.length > 0) {

@@ -109,11 +109,18 @@ function loadTypeScript(root) {
   return createRequire(join(root, 'package.json'))('typescript')
 }
 
+/** How long `git ls-files` may run before it is killed. */
+const LISTING_TIMEOUT_MS = 120_000
+
 /** Paths, relative to the root, of the tracked files that may hold a table. */
 function candidateFiles(root, src, only) {
+  // A listing that hangs, fails or is killed throws and ends the run with exit 2; it must never
+  // read as an empty listing, which would report "no table" with exit 0.
   const listing = execFileSync('git', ['ls-files', '-z', '--', src], {
     cwd: root,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    timeout: LISTING_TIMEOUT_MS,
+    killSignal: 'SIGKILL'
   })
   return listing
     .split('\0')

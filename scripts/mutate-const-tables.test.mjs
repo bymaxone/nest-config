@@ -284,3 +284,47 @@ test('a file edited before its turn is left as edited, and the run is refused', 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+/** Runs the script on `root` with the given options and a command that always passes. */
+function runScript(root, options) {
+  const path = process.env.CONST_TABLES_SCRIPT
+    ? resolve(process.env.CONST_TABLES_SCRIPT)
+    : fileURLToPath(new URL('./mutate-const-tables.mjs', import.meta.url))
+  return spawnSync(
+    process.execPath,
+    [path, '--root', root, ...options, '--', process.execPath, '-e', 'process.exit(0)', '--'],
+    { encoding: 'utf8', env: ENV }
+  )
+}
+
+test('an --only that matches no table exits 2 and names the text, instead of reporting a clean run', () => {
+  const root = repositoryWithTable()
+  try {
+    for (const only of ['no-such-path', 'u']) {
+      writeFileSync(join(root, 'src', 'u.ts'), 'export const U = { z: 1 }\n')
+      execFileSync('git', ['add', 'src'], { cwd: root, env: ENV })
+      const run = runScript(root, ['--only', only])
+      assert.equal(run.status, 2, run.stdout + run.stderr)
+      assert.ok(
+        run.stderr.includes(`No \`as const\` table matched --only "${only}"; nothing was tested.`),
+        run.stderr
+      )
+      assert.doesNotMatch(run.stdout, /Every mutant/)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a run without --only in a repository with no table exits 0 and says so', () => {
+  const root = repositoryWithTable()
+  try {
+    writeFileSync(join(root, 'src', 't.ts'), 'export const T = { z: 1 }\n')
+    const run = runScript(root, [])
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    assert.match(run.stdout, /There is no `as const` table to mutate; nothing was tested\./)
+    assert.doesNotMatch(run.stdout, /Every mutant/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -53,7 +53,6 @@ overrides:
   'js-yaml@4': '^4.3.2'
   'brace-expansion@1': '^1.1.17'
   'brace-expansion@2': '^2.1.7'
-  'brace-expansion@5': '^5.0.12'
   'esbuild': '^0.28.1'
   # Four advisories, CVSS 7.5 each, in two classes, all fixed in 3.1.6. Host
   # confusion: GHSA-5jgf-p345-68v8 (skipped IDN canonicalisation on
@@ -114,12 +113,13 @@ overrides:
   # before 4.18, so package.json floors that plugin at 4.18.1.
   'glob@10': '^14.0.2'
   'glob@13': '^14.0.2'
-  # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) raises the minimatch floor
-  # to 11.0.10. The 11 line needs its own entry: parents that ask for ^11 are not
+  # GHSA-p9q2-3w37-w9wr (medium, 5.9, compile-time CPU denial of service, minimatch >= 11.0.0
+  # < 11.0.25) sets the minimatch floor at 11.0.25; it also covers GHSA-3924-r96c-gp9w (low,
+  # 11.0.6 to 11.0.9). The 11 line needs its own entry: parents that ask for ^11 are not
   # matched by the selectors for older majors.
-  'minimatch@9': '^11.0.10'
-  'minimatch@10': '^11.0.10'
-  'minimatch@11': '^11.0.10'
+  'minimatch@9': '^11.0.25'
+  'minimatch@10': '^11.0.25'
+  'minimatch@11': '^11.0.25'
   # Reached only through @nestjs/graphql and @nestjs/apollo, devDependencies of the
   # GraphQL boot spec. GHSA-37g9-w4hg-h9qr (high, ws 8.0.0 to 8.22.x), and
   # GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3 (high, @graphql-tools/utils up to
